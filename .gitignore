@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.python-version
+
+# Tests and tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# IDEs and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Secrets and local config
+.env
+*.env.local
+
+# Data: raw downloads and generated files stay out of Git.
+# Only small samples under data/samples/ are committed.
+data/*
+!data/samples/
+!data/samples/**
+
+# Databricks bundle state
+.databricks/
