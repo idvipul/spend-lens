@@ -6,16 +6,21 @@ It turns scattered purchases into one clean, checked record of what you bought, 
 
 ## What you get
 
-A monthly summary. Here is a sample for November 2026:
+A monthly summary across everything you shop and pay for. Here is a sample for November 2026:
 
 | | Amount | Details |
 |---|---:|---|
-| **Total tracked** | ₹21,380 | 41 orders and bills |
-| **Grocery apps** | ₹8,450 | 23 orders |
-| **Fees on grocery apps** | ₹910 | Delivery ₹420, small-cart ₹240, handling ₹230, platform ₹20 |
-| **Food delivery** | ₹4,120 | 9 orders |
+| Grocery apps | ₹8,450 | 23 orders, ₹910 in fees |
+| Food delivery | ₹4,120 | 9 orders, ₹380 in fees |
+| Online shopping | ₹5,600 | 4 orders |
+| Bills and subscriptions | ₹2,310 | Electricity, mobile and 2 streaming plans |
+| **Total tracked** | **₹20,480** | **40 entries** |
 
-- **Biggest change:** food delivery is up 35% from October.
+With insights under it:
+
+- **Convenience cost you ₹1,290** in delivery, handling and platform fees.
+- **Food delivery is up 35%** from October.
+- **A streaming plan rises from ₹149 to ₹179** at next month's renewal.
 - **Coverage:** about 70% of what you said you spend, so you know how complete the picture is.
 
 And answers to everyday questions:
@@ -33,11 +38,23 @@ Every number comes from a SQL query on clean tables. Where an AI model is used, 
 
 | Person | What they do | What they get | Phase |
 |---|---|---|---|
-| Someone who orders on grocery and food apps | Shares order confirmations | Monthly fees per app, so they see what convenience costs | 1 on open and synthetic data, 3 with their own orders |
-| A household tracking its own spending | Uploads receipt photos and bills, adds quick notes like "auto 150, chai 60" | One report across all shops, with what changed and why | 2 and 3 |
+| Someone who orders on grocery and food apps | Uploads order invoices or screenshots | Monthly fees per app, so they see what convenience costs | 1 on open and synthetic data, 3 with their own orders |
+| A household tracking its own spending | Uploads bills, receipts and subscription screenshots | One report across shops, bills and subscriptions, with what changed and why | 2 and 3 |
 | Anyone who buys gadgets or clothes | Uploads the invoice once | A reminder before the return window or warranty ends | 3 |
 
 Phase 1 runs entirely on open and synthetic data, so the full pipeline can be built and tested before anyone shares their own purchases.
+
+## How your data gets in
+
+For now, by manual upload. A simple upload page takes:
+
+- **Invoice PDFs** from shopping, grocery and food apps
+- **Receipt photos** from shops
+- **Screenshots** of orders, bills and subscription pages, such as an electricity bill or a streaming plan
+
+SpendLens reads the merchant, date, items, fees and total from each one. Invoices and PDFs are the most reliable; screenshots are a fallback when nothing else is available.
+
+SpendLens is a data platform first. The upload page is a small web app, and reports arrive by email and on a SQL dashboard. Automatic sources come later (see [Future integrations](#future-integrations)).
 
 ## How it works
 
@@ -122,7 +139,17 @@ flowchart LR
 |---|---|
 | 1. Spend analysis on open data | Large open shopping datasets and synthetic Indian orders, batch and streaming ingestion, medallion layers, data quality checks, spend and fee reports |
 | 2. Receipts and bills with AI | Reading receipt photos and PDF bills with an AI model, measured for accuracy; matching items to products; price changes over time |
-| 3. Your own inputs | Uploads, a Telegram bot, forwarded shop emails from allowed senders, and purchase records with return and warranty reminders |
+| 3. Your own inputs | The upload page for invoice PDFs, receipt photos and screenshots, and purchase records with return and warranty reminders |
+
+## Future integrations
+
+Ideas for after the core phases, each optional for the user:
+
+- **Gmail:** forward order and bill emails from senders you allow; one-time passwords and other personal details are removed first.
+- **Telegram bot:** send a receipt photo or screenshot from your phone.
+- **UPI and bank data:** only through India's regulated, consent-based Account Aggregator framework and a licensed partner, never by reading UPI apps or SMS.
+- **More spend types:** cabs, fuel, medicines and travel.
+- **Shared spends:** split orders with flatmates or family and see who owes whom.
 
 ## Datasets
 
@@ -151,7 +178,7 @@ Contains information from Open Food Facts, which is made available under the [Op
 
 ## Privacy by design
 
-- SpendLens does not read bank accounts, UPI apps or SMS. It works from orders, bills and receipts.
+- SpendLens works from orders, bills and receipts you share. It does not read bank accounts, UPI apps or SMS; any future bank or UPI link would be opt-in and through a regulated channel.
 - One-time passwords, card-like numbers, UPI ids and phone numbers are removed before data reaches silver.
 - Secrets live in Azure Key Vault, never in code or Git.
 - Every report shows a coverage figure, so nobody mistakes it for a full bank statement.
