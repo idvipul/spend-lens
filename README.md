@@ -6,18 +6,17 @@ It turns scattered purchases into one clean, checked record of what you bought, 
 
 ## What you get
 
-A monthly summary, like this one:
+A monthly summary. Here is a sample for November 2026:
 
-```text
-SpendLens · November 2026
+| | Amount | Details |
+|---|---:|---|
+| **Total tracked** | ₹21,380 | 41 orders and bills |
+| **Grocery apps** | ₹8,450 | 23 orders |
+| **Fees on grocery apps** | ₹910 | Delivery ₹420, small-cart ₹240, handling ₹230, platform ₹20 |
+| **Food delivery** | ₹4,120 | 9 orders |
 
-Total tracked        ₹21,380   41 orders and bills
-Grocery apps          ₹8,450   23 orders
-  of which fees         ₹910   delivery ₹420, small-cart ₹240, handling ₹230, platform ₹20
-Food delivery         ₹4,120    9 orders
-Biggest change       Food delivery up 35% from October
-Coverage             about 70% of what you said you spend
-```
+- **Biggest change:** food delivery is up 35% from October.
+- **Coverage:** about 70% of what you said you spend, so you know how complete the picture is.
 
 And answers to everyday questions:
 
@@ -159,7 +158,7 @@ Contains information from Open Food Facts, which is made available under the [Op
 
 ## Getting started
 
-Needs Python 3.11 or newer, Git and Docker.
+Needs Python 3.11 or newer, Git and Docker. The `make` commands arrive with the project setup work that is in progress.
 
 ```bash
 git clone https://github.com/idvipul/spend-lens.git
