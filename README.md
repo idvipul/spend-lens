@@ -1,6 +1,6 @@
 # SpendLens
 
-**SpendLens shows where a household's money goes, from online orders, bills and receipts, without ever touching bank accounts, UPI apps or SMS.**
+**SpendLens shows where a household's money goes, from online orders, bills and receipts.**
 
 It turns scattered purchases into one clean, checked record of what you bought, where, and what it really cost, then answers plain questions about it. Under the hood it is an end-to-end data engineering and AI project on Azure Databricks, built on open datasets first so the whole pipeline runs without anyone's personal data.
 
@@ -32,11 +32,13 @@ Every number comes from a SQL query on clean tables. Where an AI model is used, 
 
 ## Who it is for
 
-| Person | What they do | What they get |
-|---|---|---|
-| Someone who orders on grocery and food apps | Shares order confirmations | Monthly fees per app, so they see what convenience costs |
-| A household running a budget | Adds bills and quick notes like "auto 150, chai 60" | One report across all shops, with what changed and why |
-| Anyone who buys gadgets or clothes | Uploads the invoice once | A reminder before the return window or warranty ends |
+| Person | What they do | What they get | Phase |
+|---|---|---|---|
+| Someone who orders on grocery and food apps | Shares order confirmations | Monthly fees per app, so they see what convenience costs | 1 on open and synthetic data, 3 with their own orders |
+| A household tracking its own spending | Uploads receipt photos and bills, adds quick notes like "auto 150, chai 60" | One report across all shops, with what changed and why | 2 and 3 |
+| Anyone who buys gadgets or clothes | Uploads the invoice once | A reminder before the return window or warranty ends | 3 |
+
+Phase 1 runs entirely on open and synthetic data, so the full pipeline can be built and tested before anyone shares their own purchases.
 
 ## How it works
 
@@ -46,7 +48,7 @@ Every number comes from a SQL query on clean tables. Where an AI model is used, 
 
 ### One order, end to end
 
-An order arrives as an event:
+An order arrives as an event. QuickCart is a made-up app in the synthetic data, standing in for quick-commerce apps like Blinkit or Zepto, so the repository uses no real brand names or customer data.
 
 ```json
 {
@@ -72,6 +74,15 @@ It becomes one row in the gold purchase table:
 | 2026-11-14 | QuickCart | 56.00 | 54.00 | 110.00 |
 
 That row is what the monthly summary adds up. Every event carries a stable id, so loading the same order twice never counts it twice.
+
+### Batch and streaming
+
+SpendLens uses both, with the same order format in each:
+
+- **Batch:** large dataset files, such as years of shopping history, land in storage and Auto Loader loads them into bronze tables.
+- **Streaming:** orders are replayed as live events through Kafka (Azure Event Hubs, or Redpanda locally) and Spark Structured Streaming reads them into bronze within seconds.
+
+Both meet in the same silver and gold tables, so a report counts an order the same way however it arrived.
 
 ## Architecture
 
@@ -106,8 +117,6 @@ flowchart LR
     SI --> GO --> OUT
 ```
 
-GitHub draws this diagram on the repository page. In PyCharm, turn on Mermaid under Settings > Languages & Frameworks > Markdown.
-
 ## Phases
 
 | Phase | What it adds |
@@ -118,13 +127,13 @@ GitHub draws this diagram on the repository page. In PyCharm, turn on Mermaid un
 
 ## Datasets
 
-| Dataset | Used for | Licence |
-|---|---|---|
-| [dunnhumby The Complete Journey](https://www.dunnhumby.com/source-files/) | A year of shopping from about 2,500 households, replayed as live orders | dunnhumby terms, for research and education |
-| [dunnhumby Let's Get Sort-of-Real](https://www.dunnhumby.com/source-files/) | Large volume, to test batch performance | dunnhumby terms, for research and education |
-| [Open Food Facts](https://huggingface.co/datasets/openfoodfacts/product-database), India subset | Brands, pack sizes and categories | ODbL |
-| Synthetic Indian orders, generated in this repo | Indian apps, rupees and app fees | This repository |
-| [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) and [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) *(phase 2)* | Measuring receipt extraction accuracy | CC BY 4.0 |
+| Dataset | Used for | Where it comes from | Licence |
+|---|---|---|---|
+| [dunnhumby The Complete Journey](https://www.dunnhumby.com/source-files/) | Shopping from about 2,500 households, replayed as live orders | The [completejourney-py](https://pypi.org/project/completejourney-py/) package on PyPI | dunnhumby terms, for research and education |
+| [dunnhumby Let's Get Sort-of-Real](https://www.dunnhumby.com/source-files/) | Large volume (4.3 GB in nine files, with smaller samples), to test batch performance | dunnhumby's website | dunnhumby terms, for research and education |
+| [Open Food Facts](https://huggingface.co/datasets/openfoodfacts/product-database), India subset | Brands, pack sizes and categories | Hugging Face | ODbL |
+| Synthetic Indian orders | Indian apps, rupees and app fees | Generated in this repository | This repository |
+| [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) and [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) *(phase 2)* | Measuring receipt extraction accuracy | Hugging Face | CC BY 4.0 |
 
 Raw data files never go into Git.
 
@@ -143,7 +152,7 @@ Contains information from Open Food Facts, which is made available under the [Op
 
 ## Privacy by design
 
-- SpendLens never reads bank accounts, UPI apps or SMS.
+- SpendLens does not read bank accounts, UPI apps or SMS. It works from orders, bills and receipts.
 - One-time passwords, card-like numbers, UPI ids and phone numbers are removed before data reaches silver.
 - Secrets live in Azure Key Vault, never in code or Git.
 - Every report shows a coverage figure, so nobody mistakes it for a full bank statement.
