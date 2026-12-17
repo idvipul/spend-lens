@@ -4,7 +4,7 @@
 
 SpendLens is purchase-centric: every order, receipt or invoice becomes one purchase record, and that same record feeds spend reports, price history and an asset view (what you own, its warranty and its return deadline). It is built on open datasets and synthetic Indian data first, so the whole pipeline runs end to end without anyone's personal data.
 
-> Status: week 1 of a 5-week core build (Dec 17, 2026 to Jan 24, 2027). See [Roadmap](#roadmap).
+> Status: week 1 of a 5-week core build. See [Roadmap](#roadmap).
 
 ## Use cases
 
@@ -128,13 +128,13 @@ Folders for silver, gold, streaming and AI are added in the week they are built.
 
 ## Roadmap
 
-| Week | Dates | Focus | Exit check | Status |
-|---|---|---|---|---|
-| 1 | Dec 17 to 27 | Azure, Unity Catalog, datasets, Auto Loader into bronze, synthetic generator | Every bronze row traces to its file and dataset version | In progress |
-| 2 | Dec 28 to Jan 3 | Silver and gold, quality rules, quarantine, PII scrubber, marts | Rerun gives the same counts; bad rows land in quarantine | |
-| 3 | Jan 4 to 10 | Kafka (Event Hubs / Redpanda), Structured Streaming, replay producer | Restart test: no duplicates, no gaps | |
-| 4 | Jan 11 to 17 | Document parsing and LLM extraction with evaluation | Field accuracy measured on three sets | |
-| 5 | Jan 18 to 24 | Both use cases, monitoring, CI deploy, demo | Order and invoice flow end to end | |
+| Week | Focus | Exit check | Status |
+|---|---|---|---|
+| 1 | Azure, Unity Catalog, datasets, Auto Loader into bronze, synthetic generator | Every bronze row traces to its file and dataset version | In progress |
+| 2 | Silver and gold, quality rules, quarantine, PII scrubber, marts | Rerun gives the same counts; bad rows land in quarantine | |
+| 3 | Kafka (Event Hubs / Redpanda), Structured Streaming, replay producer | Restart test: no duplicates, no gaps | |
+| 4 | Document parsing and LLM extraction with evaluation | Field accuracy measured on three sets | |
+| 5 | Both use cases, monitoring, CI deploy, demo | Order and invoice flow end to end | |
 
 After the core: Gmail forwarding (allowlisted senders only), upload API and Telegram bot, RAG over invoices, subscriptions, Flink comparison, price and inflation, Terraform.
 
