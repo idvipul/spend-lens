@@ -1,41 +1,99 @@
 # SpendLens
 
-**AI data engineering on Azure Databricks: turn grocery orders, bills and invoices into a clean, governed record of what a household buys, with spend reports and warranty reminders.**
+**SpendLens shows where a household's money goes, from online orders, bills and receipts, without ever touching bank accounts, UPI apps or SMS.**
 
-SpendLens is purchase-centric: every order, receipt or invoice becomes one purchase record, and that same record feeds spend reports, price history and an asset view (what you own, its warranty and its return deadline). It is built on open datasets and synthetic Indian data first, so the whole pipeline runs end to end without anyone's personal data.
+It turns scattered purchases into one clean, checked record of what you bought, where, and what it really cost, then answers plain questions about it. Under the hood it is an end-to-end data engineering and AI project on Azure Databricks, built on open datasets first so the whole pipeline runs without anyone's personal data.
 
-> Status: week 1 of a 5-week core build. See [Roadmap](#roadmap).
+## What you get
 
-## Use cases
+A monthly summary, like this one:
 
-| | Input | Output |
+```text
+SpendLens · November 2026
+
+Total tracked        ₹21,380   41 orders and bills
+Grocery apps          ₹8,450   23 orders
+  of which fees         ₹910   delivery ₹420, small-cart ₹240, handling ₹230, platform ₹20
+Food delivery         ₹4,120    9 orders
+Biggest change       Food delivery up 35% from October
+Coverage             about 70% of what you said you spend
+```
+
+And answers to everyday questions:
+
+| You ask | SpendLens answers |
+|---|---|
+| Where did my money go this month? | "You spent ₹8,450 on grocery apps across 23 orders, and ₹910 of that was fees." |
+| What is convenience costing me? | "8 of your QuickCart orders were under the free-delivery minimum, which cost you ₹240 in small-cart fees." |
+| Are my groceries getting pricier? | "Milk costs you 12% more than in August." |
+| When do I lose the right to return something? *(later phase)* | "The return window for your headphones closes on Friday." |
+
+Every number comes from a SQL query on clean tables. Where an AI model is used, it writes the words, never the arithmetic.
+
+## Who it is for
+
+| Person | What they do | What they get |
 |---|---|---|
-| **1. Spend and fees** | A grocery or food-delivery order | Monthly report of where money went, including delivery, handling, small-cart and platform fees |
-| **2. Invoice to warranty** | An appliance or gadget invoice (PDF or photo) | The item, its warranty end date and return deadline, and a weekly "expiring soon" alert |
+| Someone who orders on grocery and food apps | Shares order confirmations | Monthly fees per app, so they see what convenience costs |
+| A household running a budget | Adds bills and quick notes like "auto 150, chai 60" | One report across all shops, with what changed and why |
+| Anyone who buys gadgets or clothes | Uploads the invoice once | A reminder before the return window or warranty ends |
 
-Sample report line: *"You spent ₹X on groceries in December across N orders, and ₹Y of that was fees."* Every number comes from a Gold table query; the LLM writes words, never arithmetic.
+## How it works
+
+1. **Collect.** Orders, bills and receipts arrive as files or as events on a Kafka topic, all in one shared format.
+2. **Clean and check.** Data moves through bronze (as received), silver (parsed, deduplicated, checked) and gold (ready for reports). Rows that fail a rule go to a quarantine table, and personal details are scrubbed before silver.
+3. **Report.** Gold tables feed the monthly summary, alerts and a SQL dashboard.
+
+### One order, end to end
+
+An order arrives as an event:
+
+```json
+{
+  "event_type": "order_placed",
+  "source": "synthetic_orders",
+  "event_time": "2026-11-14T19:42:10+05:30",
+  "payload": {
+    "app": "QuickCart",
+    "items": [{"name": "Toned milk 500 ml", "quantity": 2, "unit_price": "28.00"}],
+    "item_total": "56.00",
+    "delivery_fee": "30.00",
+    "small_cart_fee": "15.00",
+    "handling_fee": "9.00",
+    "total": "110.00"
+  }
+}
+```
+
+It becomes one row in the gold purchase table:
+
+| order_date | app | items_total | fees_total | total |
+|---|---|---|---|---|
+| 2026-11-14 | QuickCart | 56.00 | 54.00 | 110.00 |
+
+That row is what the monthly summary adds up. Every event carries a stable id, so loading the same order twice never counts it twice.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     subgraph Sources
-        A[Open datasets<br/>Complete Journey, Open Food Facts]
+        A[Open datasets<br/>shopping history, product data]
         B[Synthetic Indian orders]
-        C[Receipts and invoices<br/>CORD, SROIE, PDFs]
+        C[Receipts and bills<br/>later phase]
     end
     subgraph Ingest
-        K[(Kafka topic<br/>spend-events<br/>Event Hubs / Redpanda)]
-        L[(Unity Catalog volumes<br/>landing.files, landing.docs)]
+        K[(Kafka topic<br/>Event Hubs / Redpanda)]
+        L[(Unity Catalog volumes)]
     end
     subgraph Lakehouse["Azure Databricks + Unity Catalog"]
-        BR[Bronze<br/>raw + lineage]
+        BR[Bronze<br/>as received + lineage]
         SI[Silver<br/>parsed, checked, scrubbed]
-        GO[Gold<br/>star schema + marts]
+        GO[Gold<br/>purchases + marts]
         Q[Quarantine]
     end
-    LLM[LLM extraction<br/>Pydantic schemas]
-    OUT[Reports, alerts,<br/>SQL dashboard]
+    LLM[AI extraction<br/>later phase]
+    OUT[Monthly summary,<br/>alerts, dashboard]
 
     A --> L
     B --> K
@@ -48,108 +106,59 @@ flowchart LR
     SI --> GO --> OUT
 ```
 
-## Stack
+GitHub draws this diagram on the repository page. In PyCharm, turn on Mermaid under Settings > Languages & Frameworks > Markdown.
 
-| Area | Tools |
+## Phases
+
+| Phase | What it adds |
 |---|---|
-| Cloud | Azure: ADLS Gen2, Azure Databricks (Premium), Event Hubs (Kafka API), Key Vault |
-| Processing | PySpark, Auto Loader, Spark Structured Streaming, Delta Lake, Flink (comparison, later) |
-| Governance | Unity Catalog: catalogs, schemas, volumes, lineage, row filters |
-| Quality | Lakeflow expectations, quarantine tables, PII scrubber |
-| AI | LLM structured extraction with Pydantic and Instructor, MLflow evaluation |
-| Delivery | Databricks Asset Bundles, GitHub Actions |
-| Local dev | Python 3.11+, Redpanda (Kafka API) in Docker |
-
-## Data model
-
-Medallion layers in one catalog per environment (`spendlens_dev`):
-
-| Schema | Holds |
-|---|---|
-| `landing` | Volumes for files before they are read |
-| `bronze` | Data exactly as received, plus `_source_file`, `_dataset`, `_dataset_version`, `_ingested_at` |
-| `silver` | Purchases, line items, document extractions, quarantine |
-| `gold` | `fact_purchase`, `fact_line_item`, dimensions, `monthly_spend`, `fees_by_merchant`, `expiring_soon` |
-| `ml` | Prompts, evaluation sets, registered models |
-| `ops` | Data quality results, stream progress, LLM calls (tokens, cost, latency) |
-
-Every input publishes the same versioned event envelope (`event_id`, `event_type`, `schema_version`, `event_time` separate from `ingested_at`, and a `storage_uri` for files, which never go on Kafka). `event_id` is derived from the source record, so replays are idempotent. See [`src/spendlens/common/envelope.py`](src/spendlens/common/envelope.py).
+| 1. Spend analysis on open data | Large open shopping datasets and synthetic Indian orders, batch and streaming ingestion, medallion layers, data quality checks, spend and fee reports |
+| 2. Receipts and bills with AI | Reading receipt photos and PDF bills with an AI model, measured for accuracy; matching items to products; price changes over time |
+| 3. Your own inputs | Uploads, a Telegram bot, forwarded shop emails from allowed senders, and purchase records with return and warranty reminders |
 
 ## Datasets
 
 | Dataset | Used for | Licence |
 |---|---|---|
-| [dunnhumby The Complete Journey](https://www.dunnhumby.com/source-files/) via [completejourney-py](https://pypi.org/project/completejourney-py/) | Batch history, Kafka replay | Package MIT; simulated data for educational use |
-| [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) | Receipt extraction accuracy | CC BY 4.0 |
-| [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) | Second extraction test set | CC BY 4.0 (Hugging Face copy) |
-| [Open Food Facts](https://huggingface.co/datasets/openfoodfacts/product-database), India subset | Brand and pack-size enrichment | ODbL |
-| Synthetic Indian orders (generated here) | Indian apps, rupees and fees | This repo |
+| [dunnhumby The Complete Journey](https://www.dunnhumby.com/source-files/) | A year of shopping from about 2,500 households, replayed as live orders | dunnhumby terms, for research and education |
+| [dunnhumby Let's Get Sort-of-Real](https://www.dunnhumby.com/source-files/) | Large volume, to test batch performance | dunnhumby terms, for research and education |
+| [Open Food Facts](https://huggingface.co/datasets/openfoodfacts/product-database), India subset | Brands, pack sizes and categories | ODbL |
+| Synthetic Indian orders, generated in this repo | Indian apps, rupees and app fees | This repository |
+| [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) and [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) *(phase 2)* | Measuring receipt extraction accuracy | CC BY 4.0 |
 
-Raw files stay out of Git; `configs/datasets.yaml` is the registry, and each download writes a `_manifest.json` with file checksums.
+Raw data files never go into Git.
 
 Contains information from Open Food Facts, which is made available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
 
-## Quickstart
+## Tech stack
 
-```bash
-git clone https://github.com/idvipul/spend-lens.git && cd spend-lens
-make setup                 # .venv with dev and data extras
-make test                  # unit tests
-make synth                 # 30 days of synthetic Indian orders -> data/raw/synthetic_orders/v1
-make data                  # download week 1 open datasets -> data/raw/
-```
-
-Then, with the Azure resources and Unity Catalog in place ([week 1 checklist](docs/week1-checklist.md)):
-
-```bash
-databricks auth login --host https://adb-<id>.<n>.azuredatabricks.net
-make upload                # data/raw -> /Volumes/spendlens_dev/landing/files
-make deploy                # build the wheel, deploy the bundle
-make bronze                # Auto Loader: landing -> bronze
-```
-
-## Repository layout
-
-```
-configs/datasets.yaml           dataset registry (source, licence, use)
-src/spendlens/common/           event envelope
-src/spendlens/ingest/           dataset downloads, synthetic order generator
-src/spendlens/pipelines/bronze/ Auto Loader sources and ingest
-databricks.yml                  Asset Bundle
-databricks/resources/           job definitions
-databricks/jobs/                job entry points
-databricks/sql/                 Unity Catalog setup, exit-check queries
-docker-compose.yml              local Redpanda (Kafka API) and Console
-tests/unit/                     unit tests
-docs/                           checklists and decisions
-```
-
-Folders for silver, gold, streaming and AI are added in the week they are built.
-
-## Roadmap
-
-| Week | Focus | Exit check | Status |
-|---|---|---|---|
-| 1 | Azure, Unity Catalog, datasets, Auto Loader into bronze, synthetic generator | Every bronze row traces to its file and dataset version | In progress |
-| 2 | Silver and gold, quality rules, quarantine, PII scrubber, marts | Rerun gives the same counts; bad rows land in quarantine | |
-| 3 | Kafka (Event Hubs / Redpanda), Structured Streaming, replay producer | Restart test: no duplicates, no gaps | |
-| 4 | Document parsing and LLM extraction with evaluation | Field accuracy measured on three sets | |
-| 5 | Both use cases, monitoring, CI deploy, demo | Order and invoice flow end to end | |
-
-After the core: Gmail forwarding (allowlisted senders only), upload API and Telegram bot, RAG over invoices, subscriptions, Flink comparison, price and inflation, Terraform.
-
-## Results
-
-Filled in from measured runs as the build progresses.
-
-| Metric | Value |
+| Area | Tools |
 |---|---|
-| Bronze rows with full lineage | |
-| Rerun duplicates | |
-| Stream lag (p95) | |
-| Extraction field accuracy (CORD / SROIE / Indian invoices) | |
-| LLM cost per 1,000 documents | |
+| Cloud | Azure: ADLS Gen2, Azure Databricks, Event Hubs, Key Vault |
+| Processing | PySpark, Auto Loader, Structured Streaming, Delta Lake |
+| Governance | Unity Catalog: catalogs, volumes, lineage, access control |
+| Quality | Expectations, quarantine tables, personal-data scrubber |
+| AI | Structured extraction with Pydantic, evaluation with MLflow |
+| Delivery | Docker, Databricks Asset Bundles, Terraform, GitHub Actions |
 
 ## Privacy by design
 
-SpendLens never reads bank accounts, UPI apps or SMS. Free text is scrubbed of OTPs, card-like numbers, UPI ids and phone numbers before it reaches silver. Reports show a coverage figure so nobody mistakes it for a full bank statement.
+- SpendLens never reads bank accounts, UPI apps or SMS.
+- One-time passwords, card-like numbers, UPI ids and phone numbers are removed before data reaches silver.
+- Secrets live in Azure Key Vault, never in code or Git.
+- Every report shows a coverage figure, so nobody mistakes it for a full bank statement.
+
+## Getting started
+
+Needs Python 3.11 or newer, Git and Docker.
+
+```bash
+git clone https://github.com/idvipul/spend-lens.git
+cd spend-lens
+make setup   # virtual environment, dependencies and pre-commit hooks
+make test
+```
+
+## Status
+
+Phase 1 is in progress: project setup first, then open-data ingestion into bronze.
