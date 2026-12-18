@@ -33,3 +33,31 @@ data/*
 
 # Databricks bundle state
 .databricks/
+
+# More secrets: keys, certificates, cloud credentials
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+secrets/
+credentials*.json
+service-account*.json
+
+# Terraform state can hold secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Local Spark and notebooks
+spark-warehouse/
+metastore_db/
+derby.log
+.ipynb_checkpoints/
+
+# Logs
+*.log
