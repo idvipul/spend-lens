@@ -18,6 +18,9 @@ dev = [
   "pre-commit>=4",
 ]
 
+[project.scripts]
+spendlens = "spendlens.cli:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/spendlens"]
 
