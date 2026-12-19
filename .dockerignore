@@ -1,0 +1,26 @@
+# Keep the build context small and free of secrets.
+.git
+.github
+.venv
+venv
+.env
+.env.*
+!.env.example
+data/
+*.log
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+.idea/
+.vscode/
+.DS_Store
+.databricks/
+.terraform/
+*.tfstate
+*.tfstate.*
