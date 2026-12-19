@@ -1,8 +1,9 @@
-.PHONY: setup lint format test check clean
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke
 
 PYTHON ?= python3
 VENV := .venv
 BIN := $(VENV)/bin
+IMAGE := spendlens:dev
 
 setup:  ## Create the virtual env, install the package and dev tools, install git hooks
 	$(PYTHON) -m venv $(VENV)
@@ -27,3 +28,23 @@ check: lint test  ## Everything CI runs, locally
 clean:  ## Remove caches
 	rm -rf .pytest_cache .ruff_cache build dist
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
+
+docker-build:  ## Build the spendlens image
+	docker build -t $(IMAGE) .
+
+docker-run: docker-build  ## Run the image once
+	docker run --rm $(IMAGE)
+
+up:  ## Start local Kafka (Redpanda) and its console
+	docker compose up -d --wait
+
+down:  ## Stop local services (add -v to docker compose down to also delete data)
+	docker compose down
+
+logs:  ## Follow local service logs
+	docker compose logs -f
+
+kafka-smoke:  ## Send one message to local Kafka and read it back
+	docker exec spendlens-redpanda rpk topic create smoke-test || true
+	echo '{"hello": "spendlens"}' | docker exec -i spendlens-redpanda rpk topic produce smoke-test
+	docker exec spendlens-redpanda rpk topic consume smoke-test --num 1
