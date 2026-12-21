@@ -95,7 +95,7 @@ That row is what the monthly summary adds up. Every event carries a stable id, s
 
 SpendLens uses both, with the same order format in each:
 
-- **Batch:** large dataset files, such as years of shopping history, land in storage and Auto Loader loads them into bronze tables.
+- **Batch:** large dataset files, such as years of shopping history, land in storage and Auto Loader loads them into bronze tables.- **Batch:** large files, such as months of sample orders or years of government retail prices, land in storage and Auto Loader loads them into bronze tables.
 - **Streaming:** orders are replayed as live events through Kafka (Azure Event Hubs, or Redpanda locally) and Spark Structured Streaming reads them into bronze within seconds.
 
 Both meet in the same silver and gold tables, so a report counts an order the same way however it arrived.
@@ -105,7 +105,7 @@ Both meet in the same silver and gold tables, so a report counts an order the sa
 ```mermaid
 flowchart LR
     subgraph Sources
-        A[Open datasets<br/>shopping history, product data]
+        A[Open Indian data<br/>retail prices, product data]
         B[Synthetic Indian orders]
         C[Receipts and bills<br/>later phase]
     end
@@ -137,7 +137,7 @@ flowchart LR
 
 | Phase | What it adds |
 |---|---|
-| 1. Spend analysis on open data | Large open shopping datasets and synthetic Indian orders, batch and streaming ingestion, medallion layers, data quality checks, spend and fee reports |
+| 1. Spend analysis on open data | Synthetic Indian orders at large volume and India's daily retail prices, batch and streaming ingestion, medallion layers, data quality checks, spend and fee reports |
 | 2. Receipts and bills with AI | Reading receipt photos and PDF bills with an AI model, measured for accuracy; matching items to products; price changes over time |
 | 3. Your own inputs | The upload page for invoice PDFs, receipt photos and screenshots, and purchase records with return and warranty reminders |
 
@@ -155,8 +155,8 @@ Ideas for after the core phases, each optional for the user:
 
 | Dataset | Used for | Where it comes from | Licence |
 |---|---|---|---|
-| [dunnhumby The Complete Journey](https://www.dunnhumby.com/source-files/) | Shopping from about 2,500 households, replayed as live orders | The [completejourney-py](https://pypi.org/project/completejourney-py/) package on PyPI | dunnhumby terms, for research and education |
-| [dunnhumby Let's Get Sort-of-Real](https://www.dunnhumby.com/source-files/) | Large volume (4.3 GB in nine files, with smaller samples), to test batch performance | dunnhumby's website | dunnhumby terms, for research and education |
+| Synthetic Indian orders | Orders and bills from made-up Indian apps and billers, in rupees with app fees, at any volume | Generated in this repository | This repository |
+| [Daily retail prices of essential commodities](https://consumeraffairs.nic.in/price-monitoring-cell/price-monitoring-cell), Department of Consumer Affairs | Market prices of 22 essentials such as milk, atta, dal and onion across about 180 centres since 2009, to compare your prices with the market | Cleaned CSV files from [CEDA, Ashoka University](https://dca.ceda.ashoka.edu.in) | Government of India data; terms to be confirmed before use |
 | [Open Food Facts](https://huggingface.co/datasets/openfoodfacts/product-database), India subset | Brands, pack sizes and categories | Hugging Face | ODbL |
 | Synthetic Indian orders | Indian apps, rupees and app fees | Generated in this repository | This repository |
 | [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) and [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) *(phase 2)* | Measuring receipt extraction accuracy | Hugging Face | CC BY 4.0 |
