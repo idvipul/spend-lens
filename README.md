@@ -95,7 +95,7 @@ That row is what the monthly summary adds up. Every event carries a stable id, s
 
 SpendLens uses both, with the same order format in each:
 
-- **Batch:** large dataset files, such as years of shopping history, land in storage and Auto Loader loads them into bronze tables.- **Batch:** large files, such as months of sample orders or years of government retail prices, land in storage and Auto Loader loads them into bronze tables.
+- **Batch:** large files, such as months of sample orders or years of government retail prices, land in storage and Auto Loader loads them into bronze tables.
 - **Streaming:** orders are replayed as live events through Kafka (Azure Event Hubs, or Redpanda locally) and Spark Structured Streaming reads them into bronze within seconds.
 
 Both meet in the same silver and gold tables, so a report counts an order the same way however it arrived.
@@ -158,7 +158,6 @@ Ideas for after the core phases, each optional for the user:
 | Synthetic Indian orders | Orders and bills from made-up Indian apps and billers, in rupees with app fees, at any volume | Generated in this repository | This repository |
 | [Daily retail prices of essential commodities](https://consumeraffairs.nic.in/price-monitoring-cell/price-monitoring-cell), Department of Consumer Affairs | Market prices of 22 essentials such as milk, atta, dal and onion across about 180 centres since 2009, to compare your prices with the market | Cleaned CSV files from [CEDA, Ashoka University](https://dca.ceda.ashoka.edu.in) | Government of India data; terms to be confirmed before use |
 | [Open Food Facts](https://huggingface.co/datasets/openfoodfacts/product-database), India subset | Brands, pack sizes and categories | Hugging Face | ODbL |
-| Synthetic Indian orders | Indian apps, rupees and app fees | Generated in this repository | This repository |
 | [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) and [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) *(phase 2)* | Measuring receipt extraction accuracy | Hugging Face | CC BY 4.0 |
 
 Raw data files never go into Git.
