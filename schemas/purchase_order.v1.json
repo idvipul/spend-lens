@@ -1,0 +1,226 @@
+{
+  "$defs": {
+    "Channel": {
+      "enum": [
+        "grocery_app",
+        "food_delivery",
+        "online_shopping",
+        "store",
+        "bill",
+        "subscription"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "Fee": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Amount"
+        },
+        "type": {
+          "$ref": "#/$defs/FeeType"
+        }
+      },
+      "required": [
+        "type",
+        "amount"
+      ],
+      "title": "Fee",
+      "type": "object"
+    },
+    "FeeType": {
+      "enum": [
+        "delivery",
+        "small_cart",
+        "handling",
+        "platform",
+        "packaging",
+        "surge",
+        "tip"
+      ],
+      "title": "FeeType",
+      "type": "string"
+    },
+    "OrderLine": {
+      "additionalProperties": false,
+      "properties": {
+        "line_total": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Line Total"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Quantity"
+        },
+        "unit_price": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Unit Price"
+        }
+      },
+      "required": [
+        "name",
+        "quantity",
+        "unit_price",
+        "line_total"
+      ],
+      "title": "OrderLine",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "channel": {
+      "$ref": "#/$defs/Channel"
+    },
+    "currency": {
+      "const": "INR",
+      "default": "INR",
+      "title": "Currency",
+      "type": "string"
+    },
+    "discount": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "default": "0.00",
+      "title": "Discount"
+    },
+    "fees": {
+      "items": {
+        "$ref": "#/$defs/Fee"
+      },
+      "title": "Fees",
+      "type": "array"
+    },
+    "item_total": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Item Total"
+    },
+    "lines": {
+      "items": {
+        "$ref": "#/$defs/OrderLine"
+      },
+      "minItems": 1,
+      "title": "Lines",
+      "type": "array"
+    },
+    "merchant": {
+      "minLength": 1,
+      "title": "Merchant",
+      "type": "string"
+    },
+    "order_date": {
+      "format": "date",
+      "title": "Order Date",
+      "type": "string"
+    },
+    "order_id": {
+      "minLength": 1,
+      "title": "Order Id",
+      "type": "string"
+    },
+    "round_off": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "default": "0.00",
+      "title": "Round Off"
+    },
+    "taxes": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "default": "0.00",
+      "title": "Taxes"
+    },
+    "total": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Total"
+    }
+  },
+  "required": [
+    "order_id",
+    "merchant",
+    "channel",
+    "order_date",
+    "lines",
+    "item_total",
+    "total"
+  ],
+  "title": "PurchaseOrder",
+  "type": "object"
+}
