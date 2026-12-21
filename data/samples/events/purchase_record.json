@@ -1,0 +1,46 @@
+{
+  "event_id": "evt_5ed0fac634f02a612e7a72d1",
+  "event_type": "purchase.record.received",
+  "schema_version": 1,
+  "source": "synthetic",
+  "source_record_id": "qc_1001",
+  "user_id": "u_001",
+  "event_time": "2026-11-14T04:00:00Z",
+  "ingested_at": "2026-11-14T04:05:00Z",
+  "payload": {
+    "order_id": "qc_1001",
+    "merchant": "QuickCart",
+    "channel": "grocery_app",
+    "order_date": "2026-11-14",
+    "currency": "INR",
+    "lines": [
+      {
+        "name": "Toned milk 500 ml",
+        "quantity": "2",
+        "unit_price": "28.00",
+        "line_total": "56.00"
+      }
+    ],
+    "fees": [
+      {
+        "type": "delivery",
+        "amount": "30.00"
+      },
+      {
+        "type": "small_cart",
+        "amount": "15.00"
+      },
+      {
+        "type": "handling",
+        "amount": "9.00"
+      }
+    ],
+    "discount": "0.00",
+    "taxes": "0.00",
+    "round_off": "0.00",
+    "item_total": "56.00",
+    "total": "110.00"
+  },
+  "storage_uri": null,
+  "content_type": null
+}
