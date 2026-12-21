@@ -2,7 +2,7 @@ from pathlib import Path
 
 from spendlens.contracts.schemas import render_schemas
 
-SCHEMA_DIR = Path(__file__).resolve().parents[1] / "schemas"
+SCHEMA_DIR = Path(__file__).resolve().parents[3] / "schemas"
 
 
 def test_committed_schemas_match_the_code():
