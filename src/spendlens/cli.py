@@ -4,6 +4,7 @@ spendlens info
 spendlens schemas
 spendlens generate --users 200 --months 3
 spendlens ingest --source synthetic
+spendlens pipeline
 """
 
 import argparse
@@ -39,6 +40,12 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--raw", type=Path, default=Path("data/raw/synthetic"))
     ingest.add_argument("--landing", type=Path, default=Path("data/landing"))
     ingest.add_argument("--quarantine", type=Path, default=Path("data/quarantine"))
+
+    pipeline = subcommands.add_parser(
+        "pipeline", help="Build bronze, silver and gold Delta tables from landed events."
+    )
+    pipeline.add_argument("--landing", type=Path, default=Path("data/landing"))
+    pipeline.add_argument("--lake", type=Path, default=Path("data/lake"))
     return parser
 
 
@@ -46,6 +53,28 @@ def info() -> str:
     env = os.getenv("SPENDLENS_ENV", "dev")
     data_dir = os.getenv("SPENDLENS_DATA_DIR", "./data")
     return f"spendlens {__version__} | env={env} | data_dir={data_dir}"
+
+
+def run_local_pipeline(landing: Path, lake: Path) -> int:
+    """Start local Spark, build every table and print its row count."""
+    if not any(landing.rglob("*.jsonl")):
+        logger.error("no landed events in %s, run `make data` first", landing)
+        return 1
+    try:
+        from spendlens.pipeline.run import run_pipeline
+        from spendlens.pipeline.spark import local_spark
+    except ImportError:
+        logger.error("Spark is not installed, run: pip install -e '.[dev,spark]'")
+        return 1
+
+    spark = local_spark()
+    try:
+        counts = run_pipeline(spark, landing, lake)
+    finally:
+        spark.stop()
+    for table, rows in counts.items():
+        print(f"{table:<22} {rows:>7} rows")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -93,6 +122,9 @@ def main(argv: list[str] | None = None) -> int:
             quarantined += result.quarantined
         print(f"landed {landed} events, quarantined {quarantined} records")
         return 0
+
+    if args.command == "pipeline":
+        return run_local_pipeline(args.landing, args.lake)
 
     build_parser().print_help()
     return 0

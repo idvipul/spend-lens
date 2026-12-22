@@ -1,14 +1,14 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline
 
 PYTHON ?= python3
 VENV := .venv
 BIN := $(VENV)/bin
 IMAGE := spendlens:dev
 
-setup:  ## Create the virtual env, install the package and dev tools, install git hooks
+setup:  ## Create the virtual env, install the package, dev tools and Spark, install git hooks
 	$(PYTHON) -m venv $(VENV)
 	$(BIN)/pip install --upgrade pip
-	$(BIN)/pip install -e ".[dev]"
+	$(BIN)/pip install -e ".[dev,spark]"
 	$(BIN)/pre-commit install
 
 lint:  ## Check style and common bugs
@@ -52,3 +52,6 @@ kafka-smoke:  ## Send one message to local Kafka and read it back
 data:  ## Generate sample purchases and land them as events under data/
 	$(BIN)/spendlens generate
 	$(BIN)/spendlens ingest
+
+pipeline:  ## Build the bronze, silver and gold Delta tables under data/lake
+	$(BIN)/spendlens pipeline
