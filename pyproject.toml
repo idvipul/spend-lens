@@ -20,6 +20,14 @@ dev = [
   "pre-commit>=4",
 ]
 
+# The local Spark pipeline. Needs Java 17 or newer on the machine.
+# Pinned as a pair: each delta-spark release works with specific Spark versions.
+# On Databricks the cluster brings its own Spark and Delta, so this is for local runs only.
+spark = [
+  "pyspark==4.3.0",
+  "delta-spark==4.5.0",
+]
+
 [project.scripts]
 spendlens = "spendlens.cli:main"
 
@@ -37,4 +45,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --import-mode=importlib"
-markers = ["integration: tests that read and write real files"]
+markers = [
+  "integration: tests that read and write real files",
+  "spark: tests that start a local Spark session (need Java 17+ and the spark extra)",
+]

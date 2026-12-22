@@ -20,8 +20,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Install
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev,spark]"
       - name: Lint
         run: |
           ruff check .
