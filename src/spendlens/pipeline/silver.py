@@ -11,6 +11,7 @@ from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
 MONEY = "decimal(12,2)"
+AMOUNTS = ("item_total", "taxes", "discount", "round_off", "total")
 
 EVENT_SCHEMA = """
     event_id STRING, event_type STRING, schema_version INT, source STRING,
@@ -46,10 +47,7 @@ def parse_events(bronze: DataFrame) -> DataFrame:
         F.col(f"{p}.currency").alias("currency"),
         F.col(f"{p}.lines").alias("lines"),
         F.col(f"{p}.fees").alias("fees"),
-        *[
-            F.col(f"{p}.{name}").cast(MONEY).alias(name)
-            for name in ("discount", "taxes", "round_off", "item_total", "total")
-        ],
+        *[F.col(f"{p}.{name}").cast(MONEY).alias(name) for name in AMOUNTS],
     )
 
 
@@ -81,12 +79,18 @@ def split_valid(events: DataFrame) -> tuple[DataFrame, DataFrame]:
         - F.col("discount")
         + F.col("round_off")
     )
+    any_amount_missing = F.col("fees_total").isNull()
+    for name in AMOUNTS:
+        any_amount_missing = any_amount_missing | F.col(name).isNull()
+    # Null checks come first: a comparison with a null is null, and when() skips it.
     reason = (
-        F.when(F.col("event_type") != "purchase.record.received", F.lit("not a purchase record"))
-        .when(F.col("merchant").isNull() | (F.col("merchant") == ""), F.lit("missing merchant"))
-        .when(
-            F.col("total").isNull() | (expected != F.col("total")), F.lit("total does not add up")
+        F.when(
+            F.col("event_type").isNull() | (F.col("event_type") != "purchase.record.received"),
+            F.lit("not a purchase record"),
         )
+        .when(F.col("merchant").isNull() | (F.col("merchant") == ""), F.lit("missing merchant"))
+        .when(any_amount_missing, F.lit("missing amount"))
+        .when(expected != F.col("total"), F.lit("total does not add up"))
     )
     checked = events.withColumn("reason", reason)
     valid = checked.filter(F.col("reason").isNull()).drop("reason")
