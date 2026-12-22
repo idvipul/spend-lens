@@ -1,8 +1,9 @@
 """Silver: parsed, typed, checked and deduplicated purchases.
 
-- Parse each bronze line with the same shape as the event contract.
+- Parse each bronze line with the event contract's Spark schema (contracts/spark.py).
 - Lines that can't be read go straight to silver quarantine.
 - Drop repeated events, keeping the latest copy of each event_id.
+- Accept only the schema version this code understands; others wait in quarantine.
 - Re-check the totals as a safety net and send failures to silver quarantine.
 - Split into three tables: orders, order_lines and order_fees.
 """
@@ -10,20 +11,11 @@
 from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
+from spendlens.contracts.envelope import SCHEMA_VERSION
+from spendlens.contracts.spark import EVENT_SCHEMA
+
 MONEY = "decimal(12,2)"
 AMOUNTS = ("item_total", "taxes", "discount", "round_off", "total")
-
-EVENT_SCHEMA = """
-    event_id STRING, event_type STRING, schema_version INT, source STRING,
-    source_record_id STRING, user_id STRING, event_time TIMESTAMP, ingested_at TIMESTAMP,
-    payload STRUCT<
-        order_id: STRING, merchant: STRING, channel: STRING, order_date: DATE, currency: STRING,
-        lines: ARRAY<STRUCT<name: STRING, quantity: STRING, unit_price: STRING,
-                            line_total: STRING>>,
-        fees: ARRAY<STRUCT<type: STRING, amount: STRING>>,
-        discount: STRING, taxes: STRING, round_off: STRING, item_total: STRING, total: STRING
-    >
-"""
 
 
 def parse_events(bronze: DataFrame) -> DataFrame:
@@ -36,6 +28,7 @@ def parse_events(bronze: DataFrame) -> DataFrame:
         "_loaded_at",
         "e.event_id",
         "e.event_type",
+        "e.schema_version",
         "e.source",
         "e.user_id",
         "e.event_time",
@@ -87,6 +80,10 @@ def split_valid(events: DataFrame) -> tuple[DataFrame, DataFrame]:
         F.when(
             F.col("event_type").isNull() | (F.col("event_type") != "purchase.record.received"),
             F.lit("not a purchase record"),
+        )
+        .when(
+            F.col("schema_version").isNull() | (F.col("schema_version") != SCHEMA_VERSION),
+            F.lit("unsupported schema version"),
         )
         .when(F.col("merchant").isNull() | (F.col("merchant") == ""), F.lit("missing merchant"))
         .when(any_amount_missing, F.lit("missing amount"))
