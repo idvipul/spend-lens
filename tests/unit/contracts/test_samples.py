@@ -4,7 +4,7 @@ from pathlib import Path
 
 from spendlens.contracts import EventEnvelope
 
-SAMPLES = Path(__file__).resolve().parents[1] / "data" / "samples" / "events"
+SAMPLES = Path(__file__).resolve().parents[3] / "data" / "samples" / "events"
 
 
 def test_every_sample_event_is_valid():

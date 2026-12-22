@@ -1,4 +1,4 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data
 
 PYTHON ?= python3
 VENV := .venv
@@ -48,3 +48,7 @@ kafka-smoke:  ## Send one message to local Kafka and read it back
 	docker exec spendlens-redpanda rpk topic create smoke-test || true
 	echo '{"hello": "spendlens"}' | docker exec -i spendlens-redpanda rpk topic produce smoke-test
 	docker exec spendlens-redpanda rpk topic consume smoke-test --num 1
+
+data:  ## Generate sample purchases and land them as events under data/
+	$(BIN)/spendlens generate
+	$(BIN)/spendlens ingest
