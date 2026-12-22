@@ -1,11 +1,17 @@
 """Shared test data. pytest loads this file automatically."""
 
+import copy
+
 import pytest
 
 
-@pytest.fixture
-def milk_order() -> dict:
-    """The QuickCart order from the README: 2 milk packets, 3 fees, total 110.00."""
+@pytest.fixture(scope="session")
+def milk_order_data() -> dict:
+    """The QuickCart order from the README: 2 milk packets, 3 fees, total 110.00.
+
+    Session scoped so slow, shared fixtures (like the Spark lake) can use it.
+    Tests should take `milk_order` instead, which is a fresh copy each time.
+    """
     return {
         "order_id": "qc_1001",
         "merchant": "QuickCart",
@@ -27,3 +33,9 @@ def milk_order() -> dict:
         "item_total": "56.00",
         "total": "110.00",
     }
+
+
+@pytest.fixture
+def milk_order(milk_order_data) -> dict:
+    """A fresh copy of the README order"""
+    return copy.deepcopy(milk_order_data)
