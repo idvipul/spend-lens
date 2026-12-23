@@ -1,0 +1,27 @@
+# Key Vault holds every secret (like the Event Hubs connection strings), so none sit in
+# code, .env files or CI settings. Access is by Azure roles (RBAC), not vault policies.
+
+resource "azurerm_key_vault" "main" {
+  name                = "kv-${local.name}-${local.suffix}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  tenant_id           = data.azurerm_client_config.current.tenant_id
+  sku_name            = "standard"
+
+  rbac_authorization_enabled = true
+  soft_delete_retention_days = 7     # deleted secrets can be recovered for a week
+  purge_protection_enabled   = false # dev only: lets terraform destroy clean up fully
+
+  tags = local.tags
+}
+
+# You (whoever runs Terraform) can create and read secrets.
+resource "azurerm_role_assignment" "me_secrets_officer" {
+  scope                = azurerm_key_vault.main.id
+  role_definition_name = "Key Vault Secrets Officer"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
+output "key_vault_uri" {
+  value = azurerm_key_vault.main.vault_uri
+}
