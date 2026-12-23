@@ -30,8 +30,13 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
+      - name: Start local Kafka for the Kafka tests
+        run: docker compose up -d --wait redpanda
       - name: Test
         run: pytest
+      - name: Stop local Kafka
+        if: always()
+        run: docker compose down -v
 
   docker-build:
     runs-on: ubuntu-latest

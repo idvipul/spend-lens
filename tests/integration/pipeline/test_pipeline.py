@@ -1,8 +1,9 @@
 """The Spark pipeline on small, known data: bronze, silver and gold.
 
 The landing file holds the README milk order twice (a duplicate), one order whose
-total does not add up, one order with no taxes, and one line that is not JSON. The
-pipeline runs once for the whole module, and each test checks one layer.
+total does not add up, one order with no taxes, one event from a future schema version,
+and one line that is not JSON. The pipeline runs once for the whole module, and each
+test checks one layer.
 """
 
 import json
@@ -39,11 +40,14 @@ def lake(tmp_path_factory, spark, milk_order_data):
     bad_total["payload"]["total"] = "999.00"
     no_taxes = json.loads(_event_line({**milk_order_data, "order_id": "qc_1003"}, 5))
     del no_taxes["payload"]["taxes"]
+    future_version = json.loads(_event_line({**milk_order_data, "order_id": "qc_1004"}, 5))
+    future_version["schema_version"] = 2
     lines = [
         _event_line(milk_order_data, ingested_hour=5),
         _event_line(milk_order_data, ingested_hour=6),
         json.dumps(bad_total),
         json.dumps(no_taxes),
+        json.dumps(future_version),
         "{not json",
     ]
     landing.joinpath("events-2026-11.jsonl").write_text("\n".join(lines) + "\n")
@@ -58,7 +62,7 @@ def _table(spark, lake_dir, name):
 
 def test_bronze_keeps_every_line(lake):
     _, counts = lake
-    assert counts["bronze.events"] == 5
+    assert counts["bronze.events"] == 6
 
 
 def test_silver_drops_the_duplicate_and_quarantines_bad_rows(spark, lake):
@@ -72,6 +76,7 @@ def test_silver_drops_the_duplicate_and_quarantines_bad_rows(spark, lake):
         "missing amount",
         "total does not add up",
         "unreadable event",
+        "unsupported schema version",
     ]
 
     orders = _table(spark, root / "lake", "silver/orders")

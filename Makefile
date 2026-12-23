@@ -1,4 +1,4 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline publish stream show
 
 PYTHON ?= python3
 VENV := .venv
@@ -55,3 +55,13 @@ data:  ## Generate sample purchases and land them as events under data/
 
 pipeline:  ## Build the bronze, silver and gold Delta tables under data/lake
 	$(BIN)/spendlens pipeline
+
+publish:  ## Register the event schema and send landed events to local Kafka (needs make up)
+	$(BIN)/spendlens register-schema
+	$(BIN)/spendlens publish
+
+stream:  ## Read new Kafka events into bronze with Spark streaming, then rebuild silver and gold
+	$(BIN)/spendlens stream
+
+show:  ## Print a lake table, for example: make show TABLE=gold.monthly_spend
+	$(BIN)/spendlens show $(TABLE)

@@ -5,6 +5,10 @@ spendlens schemas
 spendlens generate --users 200 --months 3
 spendlens ingest --source synthetic
 spendlens pipeline
+spendlens register-schema
+spendlens publish
+spendlens stream
+spendlens show gold.monthly_spend --where "user_id = 'u_0001'"
 """
 
 import argparse
@@ -46,6 +50,30 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pipeline.add_argument("--landing", type=Path, default=Path("data/landing"))
     pipeline.add_argument("--lake", type=Path, default=Path("data/lake"))
+
+    register = subcommands.add_parser(
+        "register-schema", help="Register the event JSON Schema in the schema registry."
+    )
+    register.add_argument("--schema", type=Path, default=Path("schemas/event_envelope.v1.json"))
+    register.add_argument("--topic", default="purchase-events")
+
+    publish = subcommands.add_parser("publish", help="Send landed events to Kafka.")
+    publish.add_argument("--landing", type=Path, default=Path("data/landing"))
+    publish.add_argument("--topic", default="purchase-events")
+
+    stream = subcommands.add_parser(
+        "stream", help="Read new Kafka events into bronze, then rebuild silver and gold."
+    )
+    stream.add_argument("--topic", default="purchase-events")
+    stream.add_argument("--lake", type=Path, default=Path("data/lake"))
+
+    show = subcommands.add_parser(
+        "show", help="Print rows of a lake table, like gold.monthly_spend."
+    )
+    show.add_argument("table", help="layer.table, for example silver.orders")
+    show.add_argument("--lake", type=Path, default=Path("data/lake"))
+    show.add_argument("--where", help="a SQL filter, for example \"merchant = 'QuickCart'\"")
+    show.add_argument("--limit", type=int, default=20)
     return parser
 
 
@@ -74,6 +102,53 @@ def run_local_pipeline(landing: Path, lake: Path) -> int:
         spark.stop()
     for table, rows in counts.items():
         print(f"{table:<22} {rows:>7} rows")
+    return 0
+
+
+def run_stream(topic: str, lake: Path) -> int:
+    """Read new Kafka events into bronze with Spark streaming, then rebuild silver and gold."""
+    from spendlens.ingest.kafka import BOOTSTRAP
+    from spendlens.pipeline.run import build_downstream, log_counts
+    from spendlens.pipeline.spark import local_spark
+    from spendlens.pipeline.stream import stream_to_bronze
+
+    spark = local_spark(with_kafka=True)
+    try:
+        bronze_table = lake / "bronze" / "kafka_events"
+        added = stream_to_bronze(
+            spark,
+            bootstrap=BOOTSTRAP,
+            topic=topic,
+            table=bronze_table,
+            checkpoint=lake / "_checkpoints" / "bronze_kafka_events",
+        )
+        counts = {"bronze.kafka_events (new)": added}
+        counts.update(build_downstream(spark, bronze_table, lake))
+    finally:
+        spark.stop()
+    log_counts(counts)
+    for table, rows in counts.items():
+        print(f"{table:<26} {rows:>7} rows")
+    return 0
+
+
+def show_table(table: str, lake: Path, where: str | None, limit: int) -> int:
+    """Print rows of one lake table, so you can look without opening PySpark."""
+    layer, _, name = table.partition(".")
+    path = lake / layer / name
+    if not (path / "_delta_log").is_dir():
+        logger.error("no table at %s, run `make pipeline` first", path)
+        return 1
+    from spendlens.pipeline.spark import local_spark
+
+    spark = local_spark()
+    try:
+        df = spark.read.format("delta").load(str(path))
+        if where:
+            df = df.where(where)
+        df.show(limit, truncate=False)
+    finally:
+        spark.stop()
     return 0
 
 
@@ -125,6 +200,26 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "pipeline":
         return run_local_pipeline(args.landing, args.lake)
+
+    if args.command == "register-schema":
+        from spendlens.ingest.kafka import register_schema
+
+        schema_id = register_schema(args.schema, topic=args.topic)
+        print(f"registered {args.schema} for {args.topic} as schema id {schema_id}")
+        return 0
+
+    if args.command == "publish":
+        from spendlens.ingest.kafka import publish_events
+
+        sent = publish_events(args.landing, topic=args.topic)
+        print(f"sent {sent} events to {args.topic}")
+        return 0
+
+    if args.command == "stream":
+        return run_stream(args.topic, args.lake)
+
+    if args.command == "show":
+        return show_table(args.table, args.lake, args.where, args.limit)
 
     build_parser().print_help()
     return 0

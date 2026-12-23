@@ -8,10 +8,12 @@ services:
       - start
       - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+      - --schema-registry-addr internal://0.0.0.0:8081,external://0.0.0.0:18081
       - --mode dev-container
       - --smp 1
     ports:
-      - "19092:19092"
+      - "19092:19092"   # Kafka
+      - "18081:18081"   # Schema registry
     volumes:
       - redpanda-data:/var/lib/redpanda/data
     healthcheck:
@@ -25,6 +27,8 @@ services:
     container_name: spendlens-console
     environment:
       KAFKA_BROKERS: redpanda:9092
+      KAFKA_SCHEMAREGISTRY_ENABLED: "true"
+      KAFKA_SCHEMAREGISTRY_URLS: http://redpanda:8081
     ports:
       - "8080:8080"
     depends_on:

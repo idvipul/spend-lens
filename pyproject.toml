@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "pydantic>=2.11,<3",
+  "kafka-python>=2.2,<4",
 ]
 
 [project.optional-dependencies]
@@ -48,4 +49,5 @@ addopts = "-q --import-mode=importlib"
 markers = [
   "integration: tests that read and write real files",
   "spark: tests that start a local Spark session (need Java 17+ and the spark extra)",
+  "kafka: tests that need local Kafka running (make up)",
 ]
