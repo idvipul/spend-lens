@@ -52,6 +52,7 @@ service-account*.json
 *.tfvars
 !*.tfvars.example
 crash.log
+tfplan
 
 # Local Spark and notebooks
 spark-warehouse/
