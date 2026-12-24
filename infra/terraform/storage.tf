@@ -1,6 +1,6 @@
 # The data lake: one ADLS Gen2 storage account (Blob storage with real folders switched on).
 #
-# landing      raw event files arrive here, as data
+# landing      raw event files arrive here
 # lake         bronze, silver and gold Delta tables, owned by Unity Catalog
 # checkpoints  where streaming jobs remember how far they have read
 
@@ -16,6 +16,18 @@ resource "azurerm_storage_account" "lake" {
   min_tls_version                 = "TLS1_2"
   https_traffic_only_enabled      = true
   allow_nested_items_to_be_public = false
+
+  # Closed to the internet except your IP. Databricks clusters come in through the
+  # private endpoints; Unity Catalog's access connector is let in by name.
+  network_rules {
+    default_action = "Deny"
+    bypass         = ["AzureServices"]
+    ip_rules       = var.allowed_ips
+
+    private_link_access {
+      endpoint_resource_id = azurerm_databricks_access_connector.unity.id
+    }
+  }
 
   tags = local.tags
 }

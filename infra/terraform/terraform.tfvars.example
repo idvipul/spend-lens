@@ -1,6 +1,7 @@
 # Copy to terraform.tfvars (Git ignores it) and fill in your values.
 subscription_id = "00000000-0000-0000-0000-000000000000"
 alert_email     = "you@example.com"
+allowed_ips     = ["200.0.110.10"] # your home IP: curl -4 -s https://ifconfig.me
 
 # Optional: these have defaults.
 # location       = "centralindia"
