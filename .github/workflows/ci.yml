@@ -38,6 +38,23 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+      - name: Format
+        run: terraform fmt -check -recursive
+      - name: Init (providers only, no Azure sign-in)
+        run: terraform init -backend=false -input=false
+      - name: Validate
+        run: terraform validate
+
   docker-build:
     runs-on: ubuntu-latest
     steps:

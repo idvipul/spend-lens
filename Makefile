@@ -1,9 +1,10 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline publish stream show
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline publish stream show tf-init tf-plan tf-apply tf-destroy
 
 PYTHON ?= python3
 VENV := .venv
 BIN := $(VENV)/bin
 IMAGE := spendlens:dev
+TF := terraform -chdir=infra/terraform
 
 setup:  ## Create the virtual env, install the package, dev tools and Spark, install git hooks
 	$(PYTHON) -m venv $(VENV)
@@ -65,3 +66,15 @@ stream:  ## Read new Kafka events into bronze with Spark streaming, then rebuild
 
 show:  ## Print a lake table, for example: make show TABLE=gold.monthly_spend
 	$(BIN)/spendlens show $(TABLE)
+
+tf-init:  ## Download the Terraform providers (run once, and after changing versions.tf)
+	$(TF) init
+
+tf-plan:  ## Show what Terraform would create or change in Azure, without changing anything
+	$(TF) plan -out=tfplan
+
+tf-apply:  ## Create or change the Azure resources exactly as the last tf-plan showed
+	$(TF) apply tfplan
+
+tf-destroy:  ## Delete every Azure resource Terraform created (asks first)
+	$(TF) destroy
