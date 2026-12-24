@@ -25,8 +25,8 @@ variables:
     description: The Databricks Runtime for job clusters (an LTS release).
     default: 17.3.x-scala2.13
   node_type:
-    description: The VM size for job clusters; 4 cores and 16 GB is plenty for SpendLens.
-    default: Standard_D4ds_v5
+    description: The VM size for job clusters; 4 cores and 16 GB (your subscription has DDSv4 quota).
+    default: Standard_D4ds_v4
 
 artifacts:
   spendlens:
