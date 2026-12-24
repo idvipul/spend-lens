@@ -1,0 +1,65 @@
+# The two SpendLens jobs. Each runs one function from the spendlens wheel (src/spendlens/jobs.py)
+# on its own small cluster, which starts for the run and shuts down after it.
+
+resources:
+  jobs:
+    spendlens_batch:
+      name: spendlens-batch
+      description: Landing files in Azure storage to bronze, silver and gold tables.
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?" # every day at 6:00 IST
+        timezone_id: Asia/Kolkata
+      job_clusters:
+        - job_cluster_key: single_node
+          new_cluster: &single_node
+            spark_version: ${var.spark_version}
+            node_type_id: ${var.node_type}
+            num_workers: 0 # one machine does all the work
+            data_security_mode: SINGLE_USER # Unity Catalog, used by one person
+            single_user_name: ${workspace.current_user.userName}
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: local[*, 4]
+            custom_tags:
+              ResourceClass: SingleNode
+              project: spendlens
+      tasks:
+        - task_key: pipeline
+          job_cluster_key: single_node
+          python_wheel_task:
+            package_name: spendlens
+            entry_point: spendlens-batch
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --landing
+              - abfss://landing@${var.storage_account}.dfs.core.windows.net/
+          libraries:
+            - whl: ../dist/*.whl
+
+    spendlens_stream:
+      name: spendlens-stream
+      description: New Event Hubs messages to bronze, then silver and gold tables.
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?" # every hour, on the hour
+        timezone_id: Asia/Kolkata
+      job_clusters:
+        - job_cluster_key: single_node
+          new_cluster: *single_node
+      tasks:
+        - task_key: stream
+          job_cluster_key: single_node
+          python_wheel_task:
+            package_name: spendlens
+            entry_point: spendlens-stream
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --bootstrap
+              - ${var.kafka_bootstrap}
+              - --checkpoint
+              - abfss://checkpoints@${var.storage_account}.dfs.core.windows.net/bronze_kafka_events
+          libraries:
+            - whl: ../dist/*.whl

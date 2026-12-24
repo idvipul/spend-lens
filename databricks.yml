@@ -1,0 +1,42 @@
+# The Databricks bundle: everything SpendLens puts in the Databricks workspace, as code.
+#
+#   make bundle-validate   check this file and resources/*.yml
+#   make bundle-deploy     build the spendlens wheel and create or update the jobs
+#   make bundle-run-batch  run the batch job once (landing files -> gold)
+#
+# The workspace, Unity Catalog and the secret scope come from Terraform (infra/terraform);
+# the bundle only adds the jobs and the code they run.
+
+bundle:
+  name: spendlens
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: The Unity Catalog catalog with the bronze, silver and gold schemas.
+    default: spendlens
+  storage_account:
+    description: The data lake storage account (terraform output storage_account).
+  kafka_bootstrap:
+    description: The Event Hubs Kafka address (terraform output kafka_bootstrap).
+  spark_version:
+    description: The Databricks Runtime for job clusters (an LTS release).
+    default: 17.3.x-scala2.13
+  node_type:
+    description: The VM size for job clusters; 4 cores and 16 GB is plenty for SpendLens.
+    default: Standard_D4ds_v5
+
+artifacts:
+  spendlens:
+    type: whl
+    path: .
+    build: python3 -m pip wheel --no-deps --wheel-dir dist .
+
+targets:
+  dev:
+    # Development mode puts "[dev your-name]" in front of job names and pauses their
+    # schedules, so nothing runs on its own until you ask.
+    mode: development
+    default: true
