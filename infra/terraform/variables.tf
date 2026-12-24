@@ -46,6 +46,16 @@ variable "budget_start" {
   default     = "2026-12-01T00:00:00Z"
 }
 
+variable "allowed_ips" {
+  description = "Public IPv4 addresses let through the firewalls, like your home IP (curl -4 -s https://ifconfig.me)."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.allowed_ips) > 0 && alltrue([for ip in var.allowed_ips : can(regex("^\\d{1,3}(\\.\\d{1,3}){3}$", ip))])
+    error_message = "Give at least one plain IPv4 address, like 203.0.113.10, or Terraform itself is locked out."
+  }
+}
+
 variable "alert_email" {
   description = "Where budget alerts are sent."
   type        = string

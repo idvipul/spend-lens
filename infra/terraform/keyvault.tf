@@ -12,6 +12,14 @@ resource "azurerm_key_vault" "main" {
   soft_delete_retention_days = 7     # deleted secrets can be recovered for a week
   purge_protection_enabled   = false # dev only: lets terraform destroy clean up fully
 
+  # Closed to the internet except your IP, so Terraform on your Mac can write secrets.
+  # Databricks reads secrets through the private endpoint.
+  network_acls {
+    default_action = "Deny"
+    bypass         = "AzureServices"
+    ip_rules       = var.allowed_ips
+  }
+
   tags = local.tags
 }
 

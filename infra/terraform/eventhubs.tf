@@ -11,6 +11,16 @@ resource "azurerm_eventhub_namespace" "main" {
   sku                 = "Standard" # Basic has no Kafka endpoint
   capacity            = 1          # one throughput unit: about 1 MB/s in, 2 MB/s out
 
+  # Closed to the internet except your IP, so spendlens publish works from your Mac.
+  # Databricks reads through the private endpoint.
+  network_rulesets = [{
+    default_action                 = "Deny"
+    public_network_access_enabled  = true
+    trusted_service_access_enabled = true
+    ip_rule                        = [for ip in var.allowed_ips : { ip_mask = ip, action = "Allow" }]
+    virtual_network_rule           = []
+  }]
+
   tags = local.tags
 }
 
