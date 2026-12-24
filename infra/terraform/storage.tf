@@ -1,6 +1,6 @@
 # The data lake: one ADLS Gen2 storage account (Blob storage with real folders switched on).
 #
-# landing      raw event files arrive here
+# landing      raw event files arrive here, as data/landing does on your Mac
 # lake         bronze, silver and gold Delta tables, owned by Unity Catalog
 # checkpoints  where streaming jobs remember how far they have read
 
@@ -38,6 +38,13 @@ resource "azurerm_storage_container" "lake" {
   name                  = each.key
   storage_account_id    = azurerm_storage_account.lake.id
   container_access_type = "private"
+}
+
+# You can upload landing files and look at the lake from your Mac (make upload).
+resource "azurerm_role_assignment" "me_lake_contributor" {
+  scope                = azurerm_storage_account.lake.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = data.azurerm_client_config.current.object_id
 }
 
 output "storage_account" {
