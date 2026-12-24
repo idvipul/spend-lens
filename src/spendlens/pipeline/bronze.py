@@ -11,7 +11,7 @@ from pyspark.sql import functions as F
 def read_landing(spark: SparkSession, landing_dir: str) -> DataFrame:
     """One row per landed line: the raw JSON text, its file and the load time."""
     return (
-        spark.read.text(f"{landing_dir}/*/*.jsonl")
+        spark.read.text(f"{landing_dir.rstrip('/')}/*/*.jsonl")
         .withColumnRenamed("value", "raw")
         .withColumn("_source_file", F.col("_metadata.file_name"))
         .withColumn("_loaded_at", F.current_timestamp())

@@ -32,11 +32,17 @@ def _land(folder, lines):
 def test_stream_reads_each_message_once(tmp_path, spark, kafka_bootstrap, topic, milk_order_data):
     milk = _event(milk_order_data)
     other = _event({**milk_order_data, "order_id": "qc_2002"})
-    table, checkpoint = tmp_path / "lake" / "bronze" / "kafka_events", tmp_path / "checkpoint"
+    lake, checkpoint = tmp_path / "lake", tmp_path / "checkpoint"
+    table = lake / "bronze" / "kafka_events"  # where PathLake keeps bronze.kafka_events
 
     def stream():
         return stream_to_bronze(
-            spark, bootstrap=kafka_bootstrap, topic=topic, table=table, checkpoint=checkpoint
+            spark,
+            bootstrap=kafka_bootstrap,
+            topic=topic,
+            lake=lake,
+            table="bronze.kafka_events",
+            checkpoint=checkpoint,
         )
 
     # The milk order is sent twice: Kafka keeps both, bronze keeps both, silver keeps one.
@@ -47,7 +53,7 @@ def test_stream_reads_each_message_once(tmp_path, spark, kafka_bootstrap, topic,
     publish_events(_land(tmp_path / "second", [other]), bootstrap=kafka_bootstrap, topic=topic)
     assert stream() == 1
 
-    counts = build_downstream(spark, table, tmp_path / "lake")
+    counts = build_downstream(spark, "bronze.kafka_events", lake)
     assert counts["silver.orders"] == 2
     assert counts["silver.quarantine"] == 0
 
