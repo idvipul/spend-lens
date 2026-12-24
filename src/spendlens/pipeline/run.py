@@ -1,42 +1,36 @@
-"""Run the local pipeline: bronze to silver and gold Delta tables.
+"""Run the pipeline: bronze to silver and gold Delta tables.
 
 Bronze comes from landing files (run_pipeline) or from Kafka (spendlens stream).
 Silver and gold are rebuilt in full from bronze on every run (overwrite), so running
-it twice gives the same result. The Databricks job later does the same steps with
-Unity Catalog tables.
+it twice gives the same result. Tables are named like "silver.orders"; the lake decides
+whether that is a folder on your Mac or a Unity Catalog table on Databricks.
 """
 
 import logging
 from pathlib import Path
 
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import SparkSession
 
 from spendlens.pipeline.bronze import read_landing
 from spendlens.pipeline.gold import build_gold
+from spendlens.pipeline.lake import Lake, as_lake
 from spendlens.pipeline.silver import build_silver
 
 logger = logging.getLogger(__name__)
 
 
-def _save(df: DataFrame, path: Path) -> int:
-    df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(str(path))
-    return df.sparkSession.read.format("delta").load(str(path)).count()
-
-
-def build_downstream(spark: SparkSession, bronze_table: Path, lake_dir: Path) -> dict[str, int]:
+def build_downstream(spark: SparkSession, bronze: str, lake: Lake | Path) -> dict[str, int]:
     """Build every silver and gold table from one bronze table; return their row counts."""
-    bronze = spark.read.format("delta").load(str(bronze_table))
+    lake = as_lake(lake)
     counts = {}
 
-    silver = build_silver(bronze)
+    silver = build_silver(lake.read(spark, bronze))
     for name, df in silver.items():
-        counts[f"silver.{name}"] = _save(df, lake_dir / "silver" / name)
+        counts[f"silver.{name}"] = lake.write(df, f"silver.{name}")
 
-    saved_silver = {
-        name: spark.read.format("delta").load(str(lake_dir / "silver" / name)) for name in silver
-    }
+    saved_silver = {name: lake.read(spark, f"silver.{name}") for name in silver}
     for name, df in build_gold(saved_silver).items():
-        counts[f"gold.{name}"] = _save(df, lake_dir / "gold" / name)
+        counts[f"gold.{name}"] = lake.write(df, f"gold.{name}")
     return counts
 
 
@@ -45,10 +39,10 @@ def log_counts(counts: dict[str, int]) -> None:
         logger.info("%s: %d rows", table, rows, extra={"table": table, "rows": rows})
 
 
-def run_pipeline(spark: SparkSession, landing_dir: Path, lake_dir: Path) -> dict[str, int]:
+def run_pipeline(spark: SparkSession, landing: str | Path, lake: Lake | Path) -> dict[str, int]:
     """Landing files to bronze, then silver and gold; return every table's row count."""
-    bronze_table = lake_dir / "bronze" / "events"
-    counts = {"bronze.events": _save(read_landing(spark, str(landing_dir)), bronze_table)}
-    counts.update(build_downstream(spark, bronze_table, lake_dir))
+    lake = as_lake(lake)
+    counts = {"bronze.events": lake.write(read_landing(spark, str(landing)), "bronze.events")}
+    counts.update(build_downstream(spark, "bronze.events", lake))
     log_counts(counts)
     return counts

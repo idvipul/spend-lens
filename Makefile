@@ -1,4 +1,4 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline publish stream show tf-init tf-plan tf-apply tf-destroy
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline publish stream show tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream
 
 PYTHON ?= python3
 VENV := .venv
@@ -78,3 +78,31 @@ tf-apply:  ## Create or change the Azure resources exactly as the last tf-plan s
 
 tf-destroy:  ## Delete every Azure resource Terraform created (asks first)
 	$(TF) destroy
+
+# Azure and Databricks. Each value below is read from Terraform's outputs, so run
+# make tf-apply first, and az login before any of these.
+TF_OUT = $(TF) output -raw
+DATABRICKS = DATABRICKS_HOST=$$($(TF_OUT) databricks_url) DATABRICKS_AUTH_TYPE=azure-cli databricks
+BUNDLE_VARS = --var storage_account=$$($(TF_OUT) storage_account) --var kafka_bootstrap=$$($(TF_OUT) kafka_bootstrap)
+
+upload:  ## Copy data/landing to the landing container in Azure storage
+	az storage blob upload-batch --auth-mode login --overwrite \
+		--account-name $$($(TF_OUT) storage_account) --destination landing --source data/landing
+
+publish-azure:  ## Send landed events to Event Hubs, signed in with the producer secret from Key Vault
+	SPENDLENS_KAFKA_BOOTSTRAP=$$($(TF_OUT) kafka_bootstrap) \
+	SPENDLENS_KAFKA_CONNECTION_STRING="$$(az keyvault secret show --query value -o tsv \
+		--id $$($(TF_OUT) key_vault_uri)secrets/eventhubs-producer-connection)" \
+	$(BIN)/spendlens publish
+
+bundle-validate:  ## Check the Databricks bundle (databricks.yml and resources/)
+	$(DATABRICKS) bundle validate $(BUNDLE_VARS)
+
+bundle-deploy:  ## Build the wheel and create or update the Databricks jobs
+	$(DATABRICKS) bundle deploy $(BUNDLE_VARS)
+
+bundle-run-batch:  ## Run the batch job once (landing files to gold) and wait for it
+	$(DATABRICKS) bundle run spendlens_batch $(BUNDLE_VARS)
+
+bundle-run-stream:  ## Run the stream job once (new Event Hubs messages to gold) and wait for it
+	$(DATABRICKS) bundle run spendlens_stream $(BUNDLE_VARS)

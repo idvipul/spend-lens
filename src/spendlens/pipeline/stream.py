@@ -10,20 +10,42 @@ this or continuously; Event Hubs takes the place of local Kafka.
 import logging
 from pathlib import Path
 
-from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
+
+from spendlens.pipeline.lake import Lake, as_lake
 
 logger = logging.getLogger(__name__)
 
 
-def read_kafka(spark: SparkSession, bootstrap: str, topic: str) -> DataFrame:
+def event_hubs_options(connection_string: str, *, shaded: bool = True) -> dict[str, str]:
+    """Spark Kafka settings to sign in to Event Hubs with a connection string.
+
+    Databricks ships the Kafka client renamed ("shaded") as kafkashaded.org.apache.kafka,
+    so its login class needs that prefix there; plain Spark uses org.apache.kafka.
+    """
+    module = "kafkashaded.org.apache.kafka" if shaded else "org.apache.kafka"
+    login = (
+        f"{module}.common.security.plain.PlainLoginModule required "
+        f'username="$ConnectionString" password="{connection_string}";'
+    )
+    return {
+        "kafka.security.protocol": "SASL_SSL",
+        "kafka.sasl.mechanism": "PLAIN",
+        "kafka.sasl.jaas.config": login,
+    }
+
+
+def read_kafka(
+    spark: SparkSession, bootstrap: str, topic: str, options: dict[str, str] | None = None
+) -> DataFrame:
     """Kafka messages in the same three columns as file-based bronze."""
     return (
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", bootstrap)
         .option("subscribe", topic)
         .option("startingOffsets", "earliest")  # a new stream starts from the first message
+        .options(**(options or {}))
         .load()
         .select(
             F.col("value").cast("string").alias("raw"),
@@ -36,26 +58,26 @@ def read_kafka(spark: SparkSession, bootstrap: str, topic: str) -> DataFrame:
     )
 
 
-def _rows(spark: SparkSession, path: Path) -> int:
-    if not DeltaTable.isDeltaTable(spark, str(path)):
-        return 0
-    return spark.read.format("delta").load(str(path)).count()
-
-
 def stream_to_bronze(
-    spark: SparkSession, *, bootstrap: str, topic: str, table: Path, checkpoint: Path
+    spark: SparkSession,
+    *,
+    bootstrap: str,
+    topic: str,
+    lake: Lake | Path,
+    table: str,
+    checkpoint: str | Path,
+    kafka_options: dict[str, str] | None = None,
 ) -> int:
     """Append every new Kafka message to the bronze table; return how many were added."""
-    before = _rows(spark, table)
-    query = (
-        read_kafka(spark, bootstrap, topic)
-        .writeStream.format("delta")
-        .outputMode("append")
+    lake = as_lake(lake)
+    before = lake.count(spark, table)
+    writer = (
+        read_kafka(spark, bootstrap, topic, kafka_options)
+        .writeStream.outputMode("append")
         .option("checkpointLocation", str(checkpoint))
         .trigger(availableNow=True)
-        .start(str(table))
     )
-    query.awaitTermination()
-    added = _rows(spark, table) - before
+    lake.start_stream(writer, table).awaitTermination()
+    added = lake.count(spark, table) - before
     logger.info("streamed %d new events from %s", added, topic, extra={"rows": added})
     return added

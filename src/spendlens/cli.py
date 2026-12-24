@@ -114,16 +114,16 @@ def run_stream(topic: str, lake: Path) -> int:
 
     spark = local_spark(with_kafka=True)
     try:
-        bronze_table = lake / "bronze" / "kafka_events"
         added = stream_to_bronze(
             spark,
             bootstrap=BOOTSTRAP,
             topic=topic,
-            table=bronze_table,
+            lake=lake,
+            table="bronze.kafka_events",
             checkpoint=lake / "_checkpoints" / "bronze_kafka_events",
         )
         counts = {"bronze.kafka_events (new)": added}
-        counts.update(build_downstream(spark, bronze_table, lake))
+        counts.update(build_downstream(spark, "bronze.kafka_events", lake))
     finally:
         spark.stop()
     log_counts(counts)
