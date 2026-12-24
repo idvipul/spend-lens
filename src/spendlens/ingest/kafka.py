@@ -1,7 +1,10 @@
 """Send landed events to Kafka, and register their contract in the schema registry.
 
 Locally Kafka is Redpanda (make up). On Azure the same code talks to Event Hubs,
-which speaks the Kafka protocol; only the address and sign-in settings change.
+which speaks the Kafka protocol; only the address and sign-in settings change:
+
+  SPENDLENS_KAFKA_BOOTSTRAP          <namespace>.servicebus.windows.net:9093
+  SPENDLENS_KAFKA_CONNECTION_STRING  the producer connection string from Key Vault
 
 Each message's key is the event_id. Kafka sends every message with the same key to
 the same partition, so a resent event lands next to the first copy, and silver's
@@ -25,7 +28,24 @@ logging.getLogger("kafka").setLevel(logging.WARNING)
 
 BOOTSTRAP = os.getenv("SPENDLENS_KAFKA_BOOTSTRAP", "localhost:19092")
 SCHEMA_REGISTRY = os.getenv("SPENDLENS_SCHEMA_REGISTRY", "http://localhost:18081")
+CONNECTION_STRING = os.getenv("SPENDLENS_KAFKA_CONNECTION_STRING")
 TOPIC = "purchase-events"
+
+
+def client_settings(connection_string: str | None) -> dict[str, str]:
+    """Sign-in settings for the Kafka client: none for local Kafka, SASL for Event Hubs.
+
+    Event Hubs takes the literal user name "$ConnectionString" and the connection
+    string as the password, over TLS.
+    """
+    if not connection_string:
+        return {}
+    return {
+        "security_protocol": "SASL_SSL",
+        "sasl_mechanism": "PLAIN",
+        "sasl_plain_username": "$ConnectionString",
+        "sasl_plain_password": connection_string,
+    }
 
 
 def landed_events(landing_dir: Path) -> Iterator[str]:
@@ -48,11 +68,19 @@ def ensure_topic(bootstrap: str, topic: str, partitions: int = 3) -> None:
         admin.close()
 
 
-def publish_events(landing_dir: Path, *, bootstrap: str = BOOTSTRAP, topic: str = TOPIC) -> int:
+def publish_events(
+    landing_dir: Path,
+    *,
+    bootstrap: str = BOOTSTRAP,
+    topic: str = TOPIC,
+    connection_string: str | None = CONNECTION_STRING,
+) -> int:
     """Send every landed event to Kafka and return how many were sent."""
-    ensure_topic(bootstrap, topic)
+    if not connection_string:
+        ensure_topic(bootstrap, topic)  # on Event Hubs, Terraform creates the topic
     producer = KafkaProducer(
         bootstrap_servers=bootstrap,
+        **client_settings(connection_string),
         acks="all",  # wait until Kafka has stored the message safely
         retries=5,
         linger_ms=20,  # send in small batches instead of one network call per message
