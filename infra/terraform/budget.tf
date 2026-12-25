@@ -36,3 +36,8 @@ resource "azurerm_consumption_budget_subscription" "monthly" {
     contact_emails = [var.alert_email]
   }
 }
+
+output "alert_email" {
+  description = "Where alerts go; the Databricks bundle uses it for job failure emails."
+  value       = var.alert_email
+}

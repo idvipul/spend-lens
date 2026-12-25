@@ -1,5 +1,8 @@
 # The two SpendLens jobs. Each runs one function from the spendlens wheel (src/spendlens/jobs.py)
 # on its own small cluster, which starts for the run and shuts down after it.
+#
+# Alerts: an email to alert_email when a run fails (including a failed data quality check),
+# and when a run is still going after its usual time. A run that hangs is stopped.
 
 resources:
   jobs:
@@ -7,8 +10,19 @@ resources:
       name: spendlens-batch
       description: Landing files in Azure storage to bronze, silver and gold tables.
       max_concurrent_runs: 1
+      timeout_seconds: 3600 # stop a run that hangs
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+        on_duration_warning_threshold_exceeded:
+          - ${var.alert_email}
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 1800 # warn when a run takes longer than usual
       schedule:
-        quartz_cron_expression: "0 0 6 * * ?" # every day at 6:00 IST
+        quartz_cron_expression: "0 0 6 * * ?" # every day at 6:00
         timezone_id: Asia/Kolkata
       job_clusters:
         - job_cluster_key: single_node
@@ -42,6 +56,17 @@ resources:
       name: spendlens-stream
       description: New Event Hubs messages to bronze, then silver and gold tables.
       max_concurrent_runs: 1
+      timeout_seconds: 1800 # stop a run that hangs
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+        on_duration_warning_threshold_exceeded:
+          - ${var.alert_email}
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 900 # warn when a run takes longer than usual
       schedule:
         quartz_cron_expression: "0 0 6,18 * * ?" # 6 AM and 6 PM; Event Hubs keeps messages 1 day
         timezone_id: Asia/Kolkata

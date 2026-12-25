@@ -83,7 +83,8 @@ tf-destroy:  ## Delete every Azure resource Terraform created (asks first)
 # make tf-apply first, and az login before any of these.
 TF_OUT = $(TF) output -raw
 DATABRICKS = DATABRICKS_HOST=$$($(TF_OUT) databricks_url) DATABRICKS_AUTH_TYPE=azure-cli databricks
-BUNDLE_VARS = --var storage_account=$$($(TF_OUT) storage_account) --var kafka_bootstrap=$$($(TF_OUT) kafka_bootstrap)
+BUNDLE_VARS = --var storage_account=$$($(TF_OUT) storage_account) \
+	--var kafka_bootstrap=$$($(TF_OUT) kafka_bootstrap) --var alert_email=$$($(TF_OUT) alert_email)
 
 upload:  ## Copy data/landing to the landing container in Azure storage
 	az storage blob upload-batch --auth-mode login --overwrite \
