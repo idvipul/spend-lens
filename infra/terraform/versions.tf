@@ -3,14 +3,14 @@
 terraform {
   required_version = ">= 1.9"
 
+  # State lives in Azure storage, so your Mac and GitHub Actions share it and Azure locks
+  # it during a run. Where exactly is in backend.hcl (make bootstrap writes it).
+  backend "azurerm" {}
+
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
       version = "~> 5.16"
-    }
-    azuread = {
-      source  = "hashicorp/azuread"
-      version = "~> 3.10"
     }
     databricks = {
       source  = "databricks/databricks"
@@ -39,12 +39,10 @@ provider "azurerm" {
   }
 }
 
-# Reads Microsoft Entra ID (who is who), with the same az login.
-provider "azuread" {}
-
-# Talks to the Databricks workspace (Unity Catalog, secret scopes), signed in with az login.
+# Talks to the Databricks workspace (Unity Catalog, secret scopes). On your Mac it signs in
+# with az login; in GitHub Actions with GitHub's token (ARM_CLIENT_ID and ARM_TENANT_ID).
 provider "databricks" {
   host                        = "https://${azurerm_databricks_workspace.main.workspace_url}"
   azure_workspace_resource_id = azurerm_databricks_workspace.main.id
-  auth_type                   = "azure-cli"
+  auth_type                   = var.databricks_auth_type
 }
