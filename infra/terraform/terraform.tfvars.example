@@ -2,6 +2,7 @@
 subscription_id = "00000000-0000-0000-0000-000000000000"
 alert_email     = "you@example.com"
 allowed_ips     = ["200.0.110.10"] # your home IP: curl -4 -s https://ifconfig.me
+owner_object_id = "00000000-0000-0000-0000-000000000000" # you: az ad signed-in-user show --query id -o tsv
 
 # Printed by make bootstrap. azure_databricks_object_id is also:
 #   az ad sp show --id 2ff814a6-3304-4ab8-85cb-cd0e6f879c1d --query id -o tsv

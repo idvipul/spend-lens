@@ -34,6 +34,7 @@ env:
   TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
   TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
   TF_VAR_allowed_ips: ${{ secrets.ALLOWED_IPS }}
+  TF_VAR_owner_object_id: ${{ secrets.OWNER_OBJECT_ID }}
   TF_VAR_ci_client_id: ${{ secrets.AZURE_CLIENT_ID }}
   TF_VAR_ci_object_id: ${{ secrets.CI_OBJECT_ID }}
   TF_VAR_azure_databricks_object_id: ${{ secrets.AZURE_DATABRICKS_OBJECT_ID }}

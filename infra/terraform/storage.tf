@@ -40,11 +40,12 @@ resource "azurerm_storage_container" "lake" {
   container_access_type = "private"
 }
 
-# You can upload landing files and look at the lake from your Mac (make upload).
+# You can upload landing files and look at the lake from your Mac (make upload). Always you
+# (owner_object_id), whether Terraform runs on your Mac or in GitHub Actions.
 resource "azurerm_role_assignment" "me_lake_contributor" {
   scope                = azurerm_storage_account.lake.id
   role_definition_name = "Storage Blob Data Contributor"
-  principal_id         = data.azurerm_client_config.current.object_id
+  principal_id         = var.owner_object_id
 }
 
 output "storage_account" {

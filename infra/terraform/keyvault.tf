@@ -24,11 +24,12 @@ resource "azurerm_key_vault" "main" {
   tags = local.tags
 }
 
-# You (whoever runs Terraform) can create and read secrets.
+# You can create and read secrets. This is always you (owner_object_id), not whoever runs
+# Terraform: GitHub Actions runs it too, and gets its own role in ci.tf.
 resource "azurerm_role_assignment" "me_secrets_officer" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Secrets Officer"
-  principal_id         = data.azurerm_client_config.current.object_id
+  principal_id         = var.owner_object_id
 }
 
 output "key_vault_uri" {
