@@ -92,9 +92,9 @@ DATABRICKS = DATABRICKS_HOST=$$($(TF_OUT) databricks_url) DATABRICKS_AUTH_TYPE=a
 BUNDLE_VARS = --var storage_account=$$($(TF_OUT) storage_account) \
 	--var kafka_bootstrap=$$($(TF_OUT) kafka_bootstrap) --var alert_email=$$($(TF_OUT) alert_email)
 
-upload:  ## Copy data/landing to the landing container in Azure storage
-	az storage blob upload-batch --auth-mode login --overwrite \
-		--account-name $$($(TF_OUT) storage_account) --destination landing --source data/landing
+upload:  ## Copy data/landing to the landing container in Azure storage (azcopy, signed in as az login)
+	AZCOPY_AUTO_LOGIN_TYPE=AZCLI azcopy copy "data/landing/*" \
+		"https://$$($(TF_OUT) storage_account).blob.core.windows.net/landing" --recursive --overwrite=ifSourceNewer
 
 publish-azure:  ## Send landed events to Event Hubs, signed in with the producer secret from Key Vault
 	SPENDLENS_KAFKA_BOOTSTRAP=$$($(TF_OUT) kafka_bootstrap) \
