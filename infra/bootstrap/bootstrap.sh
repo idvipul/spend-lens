@@ -33,22 +33,38 @@ STATE_ACCOUNT="st${PROJECT}tfstate${SUFFIX}"
 SCOPE="/subscriptions/${SUBSCRIPTION_ID}"
 
 echo "== Terraform state storage: ${STATE_ACCOUNT}"
-az group create --name "$STATE_RG" --location "$LOCATION" --tags project="$PROJECT" managed_by=bootstrap -o none
-az storage account create --name "$STATE_ACCOUNT" --resource-group "$STATE_RG" --location "$LOCATION" \
-  --sku Standard_LRS --kind StorageV2 --min-tls-version TLS1_2 --https-only true \
-  --allow-blob-public-access false --allow-shared-key-access false -o none
-az storage account blob-service-properties update --account-name "$STATE_ACCOUNT" \
-  --resource-group "$STATE_RG" --enable-versioning true -o none
-STATE_ID="$(az storage account show --name "$STATE_ACCOUNT" --resource-group "$STATE_RG" --query id -o tsv)"
+# Created through Azure Resource Manager (az group, az resource) rather than "az storage",
+# whose commands crash in some Azure CLI releases. Each call is a PUT, so a rerun just
+# confirms what is already there.
+STATE_ID="${SCOPE}/resourceGroups/${STATE_RG}/providers/Microsoft.Storage/storageAccounts/${STATE_ACCOUNT}"
+API="2023-05-01"
 
-assign() { # principal role scope; does nothing if the role is already there
+az group create --name "$STATE_RG" --location "$LOCATION" --tags project="$PROJECT" managed_by=bootstrap -o none
+az resource create --id "$STATE_ID" --api-version "$API" --is-full-object -o none --properties "{
+  \"location\": \"${LOCATION}\",
+  \"sku\": {\"name\": \"Standard_LRS\"},
+  \"kind\": \"StorageV2\",
+  \"tags\": {\"project\": \"${PROJECT}\", \"managed_by\": \"bootstrap\"},
+  \"properties\": {
+    \"minimumTlsVersion\": \"TLS1_2\",
+    \"supportsHttpsTrafficOnly\": true,
+    \"allowBlobPublicAccess\": false,
+    \"allowSharedKeyAccess\": false
+  }
+}"
+# Versioning and the container are settings on the account, not resources with a location
+# of their own, so they go in as plain PUTs.
+az rest --method put -o none --url "https://management.azure.com${STATE_ID}/blobServices/default?api-version=${API}" \
+  --body '{"properties": {"isVersioningEnabled": true}}'
+az rest --method put -o none --url "https://management.azure.com${STATE_ID}/blobServices/default/containers/tfstate?api-version=${API}" \
+  --body '{"properties": {"publicAccess": "None"}}'
+
+assign() { # principal role scope type; does nothing if the role is already there
   az role assignment create --assignee-object-id "$1" --assignee-principal-type "$4" \
     --role "$2" --scope "$3" -o none 2>/dev/null || true
 }
+# You read and write the state with your Entra ID sign-in (no storage keys).
 assign "$ME" "Storage Blob Data Contributor" "$STATE_ID" User
-echo "   waiting 30 seconds for your storage role to take effect"
-sleep 30
-az storage container create --name tfstate --account-name "$STATE_ACCOUNT" --auth-mode login -o none
 
 echo "== GitHub Actions identity: ${PROJECT}-github"
 APP_ID="$(az ad app list --display-name "${PROJECT}-github" --query '[0].appId' -o tsv)"
@@ -98,7 +114,7 @@ Add these in GitHub: repository Settings > Secrets and variables > Actions > New
   ALERT_EMAIL                 (the alert_email in your terraform.tfvars)
   ALLOWED_IPS                 (the allowed_ips in your terraform.tfvars, like ["203.0.113.10"])
 
-And add these two lines to infra/terraform/terraform.tfvars:
+And add these three lines to infra/terraform/terraform.tfvars:
 
   ci_client_id               = "${APP_ID}"
   ci_object_id               = "${SP_ID}"
