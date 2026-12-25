@@ -22,13 +22,25 @@ resource "azurerm_log_analytics_workspace" "main" {
 }
 
 # Databricks: who ran which job and cluster, Unity Catalog access, and secret reads.
+# Azure renames and drops Databricks log categories over time, so ask Azure which ones this
+# workspace offers and send all of them; the daily cap keeps the cost down.
+data "azurerm_monitor_diagnostic_categories" "databricks" {
+  resource_id = azurerm_databricks_workspace.main.id
+}
+
+locals {
+  databricks_log_categories = toset(data.azurerm_monitor_diagnostic_categories.databricks.log_category_types)
+}
+
 resource "azurerm_monitor_diagnostic_setting" "databricks" {
+  count = length(local.databricks_log_categories) > 0 ? 1 : 0
+
   name                       = "to-log-analytics"
   target_resource_id         = azurerm_databricks_workspace.main.id
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
 
   dynamic "enabled_log" {
-    for_each = toset(["jobs", "clusters", "accounts", "unityCatalog", "secrets"])
+    for_each = local.databricks_log_categories
     content {
       category = enabled_log.value
     }
