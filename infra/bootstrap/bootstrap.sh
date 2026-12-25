@@ -81,7 +81,12 @@ federate() { # name subject
 }
 # The deploy workflow runs in the GitHub environment "azure-dev", so its token says
 # "environment:azure-dev"; only jobs in that environment of this repository are trusted.
+# GitHub may also put the owner's and the repository's numeric ids in the token
+# (repo:owner@123/name@456:...), which stay the same even if either is renamed; trust both forms.
+read -r OWNER_ID REPO_ID <<<"$(curl -fsS "https://api.github.com/repos/${REPO}" |
+  python3 -c 'import json, sys; r = json.load(sys.stdin); print(r["owner"]["id"], r["id"])')"
 federate github-azure-dev "repo:${REPO}:environment:azure-dev"
+federate github-azure-dev-ids "repo:${REPO%%/*}@${OWNER_ID}/${REPO#*/}@${REPO_ID}:environment:azure-dev"
 
 # What GitHub Actions may do: create and change resources, give roles to the identities
 # SpendLens needs, and read and write Terraform's state.
