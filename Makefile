@@ -1,4 +1,4 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline publish stream show tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data pipeline publish stream show tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream bootstrap tf-migrate-state
 
 PYTHON ?= python3
 VENV := .venv
@@ -67,8 +67,14 @@ stream:  ## Read new Kafka events into bronze with Spark streaming, then rebuild
 show:  ## Print a lake table, for example: make show TABLE=gold.monthly_spend
 	$(BIN)/spendlens show $(TABLE)
 
-tf-init:  ## Download the Terraform providers (run once, and after changing versions.tf)
-	$(TF) init
+tf-init:  ## Download the Terraform providers and connect to the state in Azure
+	$(TF) init -backend-config=backend.hcl
+
+bootstrap:  ## One time: create Terraform's state storage and the GitHub Actions identity
+	infra/bootstrap/bootstrap.sh
+
+tf-migrate-state:  ## One time, after make bootstrap: move the state from your Mac to Azure
+	$(TF) init -migrate-state -backend-config=backend.hcl
 
 tf-plan:  ## Show what Terraform would create or change in Azure, without changing anything
 	$(TF) plan -out=tfplan

@@ -13,11 +13,12 @@ resource "azurerm_key_vault" "main" {
   purge_protection_enabled   = false # dev only: lets terraform destroy clean up fully
 
   # Closed to the internet except your IP, so Terraform on your Mac can write secrets.
-  # Databricks reads secrets through the private endpoint.
+  # Databricks reads secrets through the private endpoint. During a deploy, the workflow
+  # adds its runner's IP (ci_ips) and removes it again at the end.
   network_acls {
     default_action = "Deny"
     bypass         = "AzureServices"
-    ip_rules       = var.allowed_ips
+    ip_rules       = concat(var.allowed_ips, var.ci_ips)
   }
 
   tags = local.tags

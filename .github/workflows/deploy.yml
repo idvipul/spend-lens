@@ -1,0 +1,109 @@
+name: Deploy
+
+# Pull requests: Terraform plans the change and the summary shows on the PR's checks.
+# Merges to main: Terraform applies, then the Databricks bundle deploys the jobs.
+#
+# GitHub signs in to Azure with OpenID Connect: Azure trusts GitHub's short-lived token for
+# this repository, so no password or key is stored anywhere. Set up once with make bootstrap.
+#
+# The repository is public, so its Actions logs are too. Values come from secrets (GitHub
+# hides them in logs) and only the plan's summary line is printed, never the full plan.
+
+on:
+  pull_request:
+    paths: ["infra/terraform/**", "databricks.yml", "resources/**", "src/**", ".github/workflows/deploy.yml"]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets the job ask GitHub for the token Azure trusts
+
+concurrency:
+  group: deploy # one run at a time; Terraform's state lock would stop a second one anyway
+  cancel-in-progress: false
+
+env:
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  ARM_USE_OIDC: "true"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+  TF_VAR_allowed_ips: ${{ secrets.ALLOWED_IPS }}
+  TF_VAR_ci_client_id: ${{ secrets.AZURE_CLIENT_ID }}
+  TF_VAR_ci_object_id: ${{ secrets.CI_OBJECT_ID }}
+  TF_VAR_azure_databricks_object_id: ${{ secrets.AZURE_DATABRICKS_OBJECT_ID }}
+  TF_VAR_databricks_auth_type: github-oidc-azure
+
+jobs:
+  deploy:
+    # Fork pull requests get no secrets and no Azure token, so they skip this job.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: azure-dev
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false # plain output, so $(terraform output -raw ...) is just the value
+
+      - name: Let this runner through Key Vault's firewall
+        run: |
+          ip="$(curl -4 -s https://api.ipify.org)"
+          echo "::add-mask::$ip"
+          echo "RUNNER_IP=$ip" >> "$GITHUB_ENV"
+          echo "TF_VAR_ci_ips=[\"$ip\"]" >> "$GITHUB_ENV"
+          vault="$(az keyvault list --resource-group rg-spendlens-dev --query '[0].name' -o tsv)"
+          echo "VAULT=$vault" >> "$GITHUB_ENV"
+          az keyvault network-rule add --name "$vault" --ip-address "$ip/32" -o none
+          sleep 30 # firewall changes take a few seconds to apply
+
+      - name: Init
+        run: terraform init -backend-config=backend.hcl
+
+      - name: Plan
+        run: |
+          terraform plan -out=tfplan -lock-timeout=5m > /dev/null
+          summary="$(terraform show -no-color tfplan | grep -E '^(Plan:|No changes)')"
+          echo "$summary"
+          echo "### Terraform: $summary" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply
+        if: github.event_name != 'pull_request'
+        run: terraform apply -lock-timeout=5m tfplan > /dev/null && echo "Applied."
+
+      - uses: databricks/setup-cli@main
+        if: github.event_name != 'pull_request'
+
+      - name: Deploy the Databricks bundle
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        env:
+          DATABRICKS_AUTH_TYPE: github-oidc-azure
+        run: |
+          out() { terraform -chdir=infra/terraform output -raw "$1"; }
+          DATABRICKS_HOST="$(out databricks_url)"
+          export DATABRICKS_HOST
+          databricks bundle deploy -t prod \
+            --var storage_account="$(out storage_account)" \
+            --var kafka_bootstrap="$(out kafka_bootstrap)" \
+            --var alert_email="$(out alert_email)"
+
+      - name: Close Key Vault's firewall again
+        if: always() && env.VAULT != ''
+        run: az keyvault network-rule remove --name "$VAULT" --ip-address "$RUNNER_IP/32" -o none

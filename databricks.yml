@@ -42,3 +42,12 @@ targets:
     # schedules, so nothing runs on its own until you ask.
     mode: development
     default: true
+  prod:
+    # What GitHub Actions deploys after a merge to main, as its own identity. The jobs keep
+    # their plain names. Schedules start paused so they cost nothing until you turn one on
+    # in the Databricks UI (or remove trigger_pause_status here).
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    presets:
+      trigger_pause_status: PAUSED

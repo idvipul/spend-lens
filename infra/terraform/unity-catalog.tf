@@ -47,14 +47,12 @@ resource "databricks_schema" "layers" {
 }
 
 # Azure Databricks reads Key Vault as its own Microsoft app, which needs a role there.
-data "azuread_service_principal" "azure_databricks" {
-  client_id = "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d" # the AzureDatabricks app, same everywhere
-}
-
+# Its object id differs per directory; make bootstrap prints yours. (It is a variable, not a
+# lookup, because looking up apps needs directory permissions GitHub Actions doesn't have.)
 resource "azurerm_role_assignment" "databricks_reads_secrets" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Secrets User"
-  principal_id         = data.azuread_service_principal.azure_databricks.object_id
+  principal_id         = var.azure_databricks_object_id
 }
 
 resource "databricks_secret_scope" "spendlens" {

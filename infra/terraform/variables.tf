@@ -56,6 +56,35 @@ variable "allowed_ips" {
   }
 }
 
+variable "ci_client_id" {
+  description = "Client id of the GitHub Actions identity (printed by make bootstrap). Empty: no CI."
+  type        = string
+  default     = ""
+}
+
+variable "ci_object_id" {
+  description = "Object id of the GitHub Actions identity (printed by make bootstrap)."
+  type        = string
+  default     = ""
+}
+
+variable "ci_ips" {
+  description = "Extra IPv4 addresses for Key Vault's firewall; the deploy workflow sets its runner's."
+  type        = list(string)
+  default     = []
+}
+
+variable "azure_databricks_object_id" {
+  description = "Object id of Microsoft's AzureDatabricks app in your directory (printed by make bootstrap)."
+  type        = string
+}
+
+variable "databricks_auth_type" {
+  description = "How Terraform signs in to Databricks: azure-cli on your Mac, github-oidc-azure in CI."
+  type        = string
+  default     = "azure-cli"
+}
+
 variable "alert_email" {
   description = "Where budget alerts are sent."
   type        = string
