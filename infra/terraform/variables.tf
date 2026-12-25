@@ -56,6 +56,11 @@ variable "allowed_ips" {
   }
 }
 
+variable "owner_object_id" {
+  description = "Your own Entra ID object id (az ad signed-in-user show --query id -o tsv); gets your Key Vault and storage roles."
+  type        = string
+}
+
 variable "ci_client_id" {
   description = "Client id of the GitHub Actions identity (printed by make bootstrap). Empty: no CI."
   type        = string
