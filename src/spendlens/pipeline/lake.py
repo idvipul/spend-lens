@@ -29,6 +29,9 @@ class Lake:
     def overwrite(self, df: DataFrame, table: str) -> None:
         raise NotImplementedError
 
+    def append(self, df: DataFrame, table: str) -> None:
+        raise NotImplementedError
+
     def start_stream(self, writer: DataStreamWriter, table: str) -> StreamingQuery:
         raise NotImplementedError
 
@@ -62,6 +65,9 @@ class PathLake(Lake):
             str(self.path(table))
         )
 
+    def append(self, df: DataFrame, table: str) -> None:
+        df.write.format("delta").mode("append").save(str(self.path(table)))
+
     def start_stream(self, writer: DataStreamWriter, table: str) -> StreamingQuery:
         return writer.format("delta").start(str(self.path(table)))
 
@@ -85,6 +91,9 @@ class CatalogLake(Lake):
         df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(
             self.full_name(table)
         )
+
+    def append(self, df: DataFrame, table: str) -> None:
+        df.write.mode("append").saveAsTable(self.full_name(table))
 
     def start_stream(self, writer: DataStreamWriter, table: str) -> StreamingQuery:
         return writer.toTable(self.full_name(table))

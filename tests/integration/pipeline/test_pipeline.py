@@ -117,3 +117,12 @@ def test_gold_has_the_readme_numbers(spark, lake):
 def test_running_twice_gives_the_same_tables(spark, lake):
     root, first = lake
     assert run_pipeline(spark, root / "landing", root / "lake") == first
+
+
+def test_every_run_records_its_quality_checks(spark, lake):
+    root, _ = lake
+    checks = _table(spark, root / "lake", "ops/quality_checks")
+    errors = checks.filter("severity = 'error'")
+    assert errors.count() >= 4 and errors.filter("not passed").count() == 0
+    # 4 of the 6 bronze lines are quarantined on purpose, so the warning is recorded.
+    assert checks.filter("severity = 'warn' and not passed").count() >= 1

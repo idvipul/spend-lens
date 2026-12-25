@@ -21,6 +21,8 @@ variables:
     description: The data lake storage account (terraform output storage_account).
   kafka_bootstrap:
     description: The Event Hubs Kafka address (terraform output kafka_bootstrap).
+  alert_email:
+    description: Where job failure and slow-run emails go (terraform output alert_email).
   spark_version:
     description: The Databricks Runtime for job clusters (an LTS release).
     default: 17.3.x-scala2.13

@@ -30,6 +30,21 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
+      - name: Cache Spark's Maven packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.ivy2
+            ~/.ivy2.5.2
+          key: spark-packages-${{ hashFiles('pyproject.toml') }}
+      - name: Download Spark's Maven packages, retrying if Maven fails
+        run: |
+          for attempt in 1 2 3; do
+            python -c "from spendlens.pipeline.spark import local_spark; local_spark(with_kafka=True).stop()" && exit 0
+            echo "Download attempt $attempt failed; trying again in 20 seconds"
+            sleep 20
+          done
+          exit 1
       - name: Start local Kafka for the Kafka tests
         run: docker compose up -d --wait redpanda
       - name: Test

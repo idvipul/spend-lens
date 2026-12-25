@@ -2,7 +2,7 @@
 #
 # storage credential   spendlens-lake: signs in to storage as the access connector
 # external locations   one per container, so Databricks may use those folders
-# catalog              spendlens, with schemas bronze, silver and gold; its managed
+# catalog              spendlens, with schemas bronze, silver and gold and ops; its managed
 #                      tables are stored in the lake container
 # secret scope         spendlens: reads secrets straight from Key Vault, so jobs ask for
 #                      "eventhubs-consumer-connection" and never see Key Vault keys
@@ -39,11 +39,11 @@ resource "databricks_catalog" "spendlens" {
 }
 
 resource "databricks_schema" "layers" {
-  for_each = toset(["bronze", "silver", "gold"])
+  for_each = toset(["bronze", "silver", "gold", "ops"]) # ops: quality check results
 
   catalog_name = databricks_catalog.spendlens.name
   name         = each.key
-  comment      = "The ${each.key} layer. Managed by Terraform."
+  comment      = "The ${each.key} schema. Managed by Terraform."
 }
 
 # Azure Databricks reads Key Vault as its own Microsoft app, which needs a role there.
