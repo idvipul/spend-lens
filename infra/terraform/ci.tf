@@ -6,9 +6,9 @@
 # none of this is created, so Terraform still works from your Mac alone.
 #
 # In Azure       Key Vault Secrets Officer, so Terraform can manage the Event Hubs secrets
-# In Databricks  a workspace admin (to deploy the bundle), owner rights on the spendlens
-#                catalog and the three external locations (its jobs write the tables), and
-#                read access to the spendlens secret scope (its stream job reads Event Hubs)
+# In Databricks  a workspace admin (to deploy the bundle; admins can also read every secret
+#                scope, so its stream job can read Event Hubs), and full rights on the
+#                spendlens catalog and the three external locations (its jobs write the tables)
 
 locals {
   ci = var.ci_client_id != "" ? 1 : 0
@@ -58,12 +58,4 @@ resource "databricks_grant" "ci_locations" {
   external_location = each.value.name
   principal         = var.ci_client_id
   privileges        = ["ALL_PRIVILEGES"]
-}
-
-resource "databricks_secret_acl" "ci_reads_secrets" {
-  count = local.ci
-
-  scope      = databricks_secret_scope.spendlens.name
-  principal  = var.ci_client_id
-  permission = "READ"
 }
