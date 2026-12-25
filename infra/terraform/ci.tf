@@ -59,3 +59,11 @@ resource "databricks_grant" "ci_locations" {
   principal         = var.ci_client_id
   privileges        = ["ALL_PRIVILEGES"]
 }
+
+resource "databricks_grant" "ci_credential" {
+  count = local.ci
+
+  storage_credential = databricks_storage_credential.lake.name
+  principal          = var.ci_client_id
+  privileges         = ["ALL_PRIVILEGES"]
+}
