@@ -29,6 +29,11 @@ spark = [
   "delta-spark==4.5.0",
 ]
 
+# Reading receipts with an AI model. Not needed on Databricks: receipts are read before landing.
+ai = [
+  "anthropic>=2.25,<3",
+]
+
 [project.scripts]
 spendlens = "spendlens.cli:main"
 # Databricks jobs call these by name (python_wheel_task entry_point in resources/jobs.yml).
