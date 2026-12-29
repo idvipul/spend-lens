@@ -6,6 +6,8 @@ spendlens generate --users 200 --months 3
 spendlens ingest --source synthetic
 spendlens prices
 spendlens products
+spendlens receipts --user me
+spendlens measure-receipts --dataset sroie --limit 25
 spendlens pipeline
 spendlens register-schema
 spendlens publish
@@ -54,6 +56,26 @@ def build_parser() -> argparse.ArgumentParser:
         "products", help="Download packaged foods sold in India from Open Food Facts."
     )
     products.add_argument("--landing", type=Path, default=Path("data/landing"))
+
+    receipts = subcommands.add_parser(
+        "receipts", help="Read receipt photos and PDFs with an AI model and land them as events."
+    )
+    receipts.add_argument("--files", type=Path, default=Path("data/receipts"))
+    receipts.add_argument("--user", default="me", help="whose purchases these are")
+    receipts.add_argument("--landing", type=Path, default=Path("data/landing"))
+    receipts.add_argument("--quarantine", type=Path, default=Path("data/quarantine"))
+    receipts.add_argument("--model", default=os.getenv("SPENDLENS_MODEL", "claude-opus-5-6"))
+    receipts.add_argument(
+        "--sample", action="store_true", help="only write a made-up receipt to try, no AI call"
+    )
+
+    measure = subcommands.add_parser(
+        "measure-receipts", help="Measure reading accuracy on public, labelled receipts."
+    )
+    measure.add_argument("--dataset", choices=("sroie", "cord"), default="sroie")
+    measure.add_argument("--limit", type=int, default=25)
+    measure.add_argument("--folder", type=Path, default=Path("data/eval"))
+    measure.add_argument("--model", default=os.getenv("SPENDLENS_MODEL", "claude-opus-5-6"))
 
     pipeline = subcommands.add_parser(
         "pipeline", help="Build bronze, silver and gold Delta tables from landed events."
@@ -113,6 +135,83 @@ def run_local_pipeline(landing: Path, lake: Path) -> int:
     for table, rows in counts.items():
         print(f"{table:<32} {rows:>7} rows")
     return 0
+
+
+def with_model(command) -> int:
+    """Run command(client) with an Anthropic client, turning setup problems into one clear line."""
+    try:
+        import anthropic
+    except ImportError:
+        logger.error("the AI client is not installed, run: pip install -e '.[dev,spark,ai]'")
+        return 1
+    from spendlens.extract.receipt import make_client
+
+    try:
+        return command(make_client())
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
+        logger.error("the AI model refused the sign-in: %s", error)
+    except anthropic.APIError as error:
+        logger.error("the AI model could not be used: %s", error)
+    except TypeError as error:  # how the SDK reports that it found no credentials
+        if "authentication" not in str(error):
+            raise
+        logger.error("no AI sign-in found: run `ant auth login` or set ANTHROPIC_API_KEY")
+    return 1
+
+
+def run_receipts(args: argparse.Namespace) -> int:
+    """Read every receipt file in a folder and land the ones that add up."""
+    from spendlens.extract.receipt import MEDIA_TYPES
+    from spendlens.extract.sample import write_sample
+
+    if args.sample:
+        print(f"wrote {write_sample(args.files / 'sample-receipt.pdf')}")
+        return 0
+    files = sorted(p for p in args.files.glob("*") if p.suffix.lower() in MEDIA_TYPES)
+    if not files:
+        logger.error("no receipts in %s (jpg, png, webp or pdf)", args.files)
+        return 1
+
+    def read(client) -> int:
+        from spendlens.extract.land import land_receipts
+
+        result = land_receipts(
+            client,
+            files,
+            user_id=args.user,
+            landing_dir=args.landing,
+            quarantine_dir=args.quarantine,
+            model=args.model,
+        )
+        print(
+            f"landed {result.landed}, quarantined {result.quarantined}, "
+            f"already read {result.skipped}, failed {result.failed}"
+        )
+        for name, reason in result.reasons.items():
+            print(f"  {name}: {reason}")
+        print(f"tokens: {result.input_tokens} in, {result.output_tokens} out")
+        return 1 if result.failed else 0
+
+    return with_model(read)
+
+
+def run_measure(args: argparse.Namespace) -> int:
+    """Print how many labelled fields the model reads correctly."""
+
+    def run(client) -> int:
+        from spendlens.extract.measure import measure
+
+        result = measure(
+            client, args.dataset, limit=args.limit, folder=args.folder, model=args.model
+        )
+        print(f"{args.dataset}: {result['receipts']} receipts, {result['new']} read now")
+        for field, (right, labelled) in result["scores"].items():
+            print(f"  {field:<10} {right:>4} of {labelled:<4} {right / labelled:.1%}")
+        print(f"tokens: {result['input_tokens']} in, {result['output_tokens']} out")
+        print(f"mistakes: {result['mistakes']}")
+        return 0
+
+    return with_model(run)
 
 
 def run_stream(topic: str, lake: Path) -> int:
@@ -221,6 +320,12 @@ def main(argv: list[str] | None = None) -> int:
         path, count = download_products(args.landing)
         print(f"landed {count} products in {path}")
         return 0
+
+    if args.command == "receipts":
+        return run_receipts(args)
+
+    if args.command == "measure-receipts":
+        return run_measure(args)
 
     if args.command == "pipeline":
         return run_local_pipeline(args.landing, args.lake)

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data prices products pipeline publish stream show tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream bootstrap tf-migrate-state
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data prices products receipt-sample receipts measure-receipts pipeline publish stream show tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream bootstrap tf-migrate-state
 
 PYTHON ?= python3
 VENV := .venv
@@ -9,7 +9,7 @@ TF := terraform -chdir=infra/terraform
 setup:  ## Create the virtual env, install the package, dev tools and Spark, install git hooks
 	$(PYTHON) -m venv $(VENV)
 	$(BIN)/pip install --upgrade pip
-	$(BIN)/pip install -e ".[dev,spark]"
+	$(BIN)/pip install -e ".[dev,spark,ai]"
 	$(BIN)/pre-commit install
 
 lint:  ## Check style and common bugs
@@ -59,6 +59,17 @@ prices:  ## Download India's retail food prices (about 26 MB) to data/landing/pr
 
 products:  ## Download packaged foods sold in India (reads 1.6 GB, keeps about 2 MB; 5 to 15 minutes)
 	$(BIN)/spendlens products
+
+receipt-sample:  ## Write a made-up receipt to data/receipts, to try make receipts with
+	$(BIN)/spendlens receipts --sample
+
+receipts:  ## Read the photos and PDFs in data/receipts with an AI model and land them (paid API)
+	$(BIN)/spendlens receipts
+
+LIMIT ?= 25
+measure-receipts:  ## Measure reading accuracy on 25 receipts of each public dataset (paid API)
+	$(BIN)/spendlens measure-receipts --dataset sroie --limit $(LIMIT)
+	$(BIN)/spendlens measure-receipts --dataset cord --limit $(LIMIT)
 
 pipeline:  ## Build the bronze, silver and gold Delta tables under data/lake
 	$(BIN)/spendlens pipeline

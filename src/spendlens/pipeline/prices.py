@@ -88,7 +88,7 @@ def grocery_quantities(orders: DataFrame, lines: DataFrame) -> DataFrame:
     name = F.lower("item_name")
     groceries = (
         lines.drop("order_date")
-        .join(orders.filter(F.col("channel") == "grocery_app"), "event_id")
+        .join(orders.filter(F.col("channel").isin("grocery_app", "store")), "event_id")
         .select(
             "user_id",
             F.date_format("order_date", "yyyy-MM").alias("month"),

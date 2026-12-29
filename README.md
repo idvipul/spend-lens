@@ -91,6 +91,12 @@ It becomes one row in the gold purchase table:
 
 That row is what the monthly summary adds up. Every event carries a stable id, so loading the same order twice never counts it twice.
 
+### One receipt, end to end
+
+Put a photo or PDF in `data/receipts` and run `make receipts`. An AI model copies the merchant, date, items, fees and total. Plain code then checks that they add up to the printed total. A receipt that passes becomes the same kind of event as any order; one that doesn't goes to quarantine with the reason. The same file is never read or counted twice.
+
+`make receipt-sample` writes a made-up receipt to try it with. Reading needs a Claude API account and is paid per receipt.
+
 ### Batch and streaming
 
 SpendLens uses both, with the same order format in each:
@@ -158,7 +164,7 @@ Ideas for after the core phases, each optional for the user:
 | Synthetic Indian orders | Orders and bills from made-up Indian apps and billers, in rupees with app fees, at any volume | Generated in this repository | This repository |
 | [India food prices](https://data.humdata.org/dataset/wfp-food-prices-for-india), World Food Programme, from the Department of Consumer Affairs | Monthly retail prices of essentials such as milk, atta, onion and oil in five zones of India since 1994, to compare your prices with the market | Humanitarian Data Exchange (`make prices`) | [CC BY-IGO](https://creativecommons.org/licenses/by/3.0/igo/) |
 | [Open Food Facts](https://world.openfoodfacts.org/data), India subset | Brands, pack sizes and categories, to say what each grocery item is | Open Food Facts daily export (`make products`) | [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) |
-| [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) and [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) *(phase 2)* | Measuring receipt extraction accuracy | Hugging Face | CC BY 4.0 |
+| [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) and [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) | Measuring how accurately receipts are read | Hugging Face (`make measure-receipts`) | CC BY 4.0 |
 
 Raw data files never go into Git.
 
@@ -174,13 +180,14 @@ Contains information from Open Food Facts, which is made available under the [Op
 | Processing | PySpark, Auto Loader, Structured Streaming, Delta Lake |
 | Governance | Unity Catalog: catalogs, volumes, lineage, access control |
 | Quality | Expectations, quarantine tables, personal-data scrubber |
-| AI | Structured extraction with Pydantic, evaluation with MLflow |
+| AI | Claude reads receipts into typed fields (Pydantic), accuracy measured on public labelled receipts |
 | Delivery | Docker, Databricks Asset Bundles, Terraform, GitHub Actions |
 
 ## Privacy by design
 
 - SpendLens works from orders, bills and receipts you share. It does not read bank accounts, UPI apps or SMS; any future bank or UPI link would be opt-in and through a regulated channel.
 - One-time passwords, card-like numbers, UPI ids and phone numbers are removed before data reaches silver.
+- Receipt files you choose to read are sent to the Claude API, and nothing else is. The model is told to leave out names, phone numbers, addresses, UPI ids and card numbers.
 - Secrets live in Azure Key Vault, never in code or Git.
 - Every report shows a coverage figure, so nobody mistakes it for a full bank statement.
 
