@@ -10,17 +10,23 @@ and its failure email goes out. A failed "warn" check is only recorded and logge
   every order line belongs to an order              error
   gold monthly spend adds up to the silver orders   error
   quarantined share of bronze is at most 5%         warn
+
+And once market prices are loaded:
+
+  market prices have one row per month, zone and commodity   error
+  the newest market price is at most 120 days old             warn
 """
 
 import logging
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
 from spendlens.pipeline.lake import Lake
+from spendlens.pipeline.prices import PRICE_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +100,32 @@ def run_checks(
             share <= max_quarantine_share,
             f"{share:.1%}",
             f"at most {max_quarantine_share:.0%}",
+            "warn",
+        ),
+    ]
+
+
+def price_checks(
+    spark: SparkSession, lake: Lake, today: date | None = None, max_age_days: int = 120
+) -> list[CheckResult]:
+    """Check the market prices: no double counting, and a source that is still updated."""
+    prices = lake.read(spark, "silver.market_prices")
+    duplicates = prices.count() - prices.select(*PRICE_KEY).distinct().count()
+    newest = prices.agg(F.max("price_date")).first()[0]
+    age = ((today or datetime.now(UTC).date()) - newest).days if newest else None
+    return [
+        CheckResult(
+            "market prices have one row per month, zone and commodity",
+            duplicates == 0,
+            f"{duplicates} duplicates",
+            "0 duplicates",
+            "error",
+        ),
+        CheckResult(
+            f"the newest market price is at most {max_age_days} days old",
+            age is not None and age <= max_age_days,
+            "no prices" if age is None else f"{age} days",
+            f"at most {max_age_days} days",
             "warn",
         ),
     ]
