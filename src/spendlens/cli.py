@@ -5,6 +5,7 @@ spendlens schemas
 spendlens generate --users 200 --months 3
 spendlens ingest --source synthetic
 spendlens prices
+spendlens products
 spendlens pipeline
 spendlens register-schema
 spendlens publish
@@ -48,6 +49,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     prices = subcommands.add_parser("prices", help="Download India's retail food prices.")
     prices.add_argument("--landing", type=Path, default=Path("data/landing"))
+
+    products = subcommands.add_parser(
+        "products", help="Download packaged foods sold in India from Open Food Facts."
+    )
+    products.add_argument("--landing", type=Path, default=Path("data/landing"))
 
     pipeline = subcommands.add_parser(
         "pipeline", help="Build bronze, silver and gold Delta tables from landed events."
@@ -207,6 +213,13 @@ def main(argv: list[str] | None = None) -> int:
 
         path = download_prices(args.landing)
         print(f"landed {path} ({path.stat().st_size / 1e6:.1f} MB)")
+        return 0
+
+    if args.command == "products":
+        from spendlens.ingest.products import download_products
+
+        path, count = download_products(args.landing)
+        print(f"landed {count} products in {path}")
         return 0
 
     if args.command == "pipeline":
