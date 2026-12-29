@@ -137,7 +137,7 @@ flowchart LR
 
 | Phase | What it adds |
 |---|---|
-| 1. Spend analysis on open data | Synthetic Indian orders at large volume and India's daily retail prices, batch and streaming ingestion, medallion layers, data quality checks, spend and fee reports |
+| 1. Spend analysis on open data | Synthetic Indian orders at large volume and India's monthly retail prices, batch and streaming ingestion, medallion layers, data quality checks, spend and fee reports |
 | 2. Receipts and bills with AI | Reading receipt photos and PDF bills with an AI model, measured for accuracy; matching items to products; price changes over time |
 | 3. Your own inputs | The upload page for invoice PDFs, receipt photos and screenshots, and purchase records with return and warranty reminders |
 
@@ -156,11 +156,13 @@ Ideas for after the core phases, each optional for the user:
 | Dataset | Used for | Where it comes from | Licence |
 |---|---|---|---|
 | Synthetic Indian orders | Orders and bills from made-up Indian apps and billers, in rupees with app fees, at any volume | Generated in this repository | This repository |
-| [Daily retail prices of essential commodities](https://consumeraffairs.nic.in/price-monitoring-cell/price-monitoring-cell), Department of Consumer Affairs | Market prices of 22 essentials such as milk, atta, dal and onion across about 180 centres since 2009, to compare your prices with the market | Cleaned CSV files from [CEDA, Ashoka University](https://dca.ceda.ashoka.edu.in) | Government of India data; terms to be confirmed before use |
+| [India food prices](https://data.humdata.org/dataset/wfp-food-prices-for-india), World Food Programme, from the Department of Consumer Affairs | Monthly retail prices of essentials such as milk, atta, onion and oil in five zones of India since 1994, to compare your prices with the market | Humanitarian Data Exchange (`make prices`) | [CC BY-IGO](https://creativecommons.org/licenses/by/3.0/igo/) |
 | [Open Food Facts](https://huggingface.co/datasets/openfoodfacts/product-database), India subset | Brands, pack sizes and categories | Hugging Face | ODbL |
 | [CORD v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) and [SROIE](https://huggingface.co/datasets/Voxel51/scanned_receipts) *(phase 2)* | Measuring receipt extraction accuracy | Hugging Face | CC BY 4.0 |
 
 Raw data files never go into Git.
+
+Market prices: World Food Programme Price Database, using data from the Department of Consumer Affairs, Government of India, under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/). SpendLens averages the zones and compares them with purchases; WFP does not endorse this project.
 
 Contains information from Open Food Facts, which is made available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
 
