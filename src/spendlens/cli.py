@@ -4,6 +4,7 @@ spendlens info
 spendlens schemas
 spendlens generate --users 200 --months 3
 spendlens ingest --source synthetic
+spendlens prices
 spendlens pipeline
 spendlens register-schema
 spendlens publish
@@ -44,6 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--raw", type=Path, default=Path("data/raw/synthetic"))
     ingest.add_argument("--landing", type=Path, default=Path("data/landing"))
     ingest.add_argument("--quarantine", type=Path, default=Path("data/quarantine"))
+
+    prices = subcommands.add_parser("prices", help="Download India's retail food prices.")
+    prices.add_argument("--landing", type=Path, default=Path("data/landing"))
 
     pipeline = subcommands.add_parser(
         "pipeline", help="Build bronze, silver and gold Delta tables from landed events."
@@ -101,7 +105,7 @@ def run_local_pipeline(landing: Path, lake: Path) -> int:
     finally:
         spark.stop()
     for table, rows in counts.items():
-        print(f"{table:<22} {rows:>7} rows")
+        print(f"{table:<32} {rows:>7} rows")
     return 0
 
 
@@ -128,7 +132,7 @@ def run_stream(topic: str, lake: Path) -> int:
         spark.stop()
     log_counts(counts)
     for table, rows in counts.items():
-        print(f"{table:<26} {rows:>7} rows")
+        print(f"{table:<32} {rows:>7} rows")
     return 0
 
 
@@ -196,6 +200,13 @@ def main(argv: list[str] | None = None) -> int:
             landed += result.landed
             quarantined += result.quarantined
         print(f"landed {landed} events, quarantined {quarantined} records")
+        return 0
+
+    if args.command == "prices":
+        from spendlens.ingest.prices import download_prices
+
+        path = download_prices(args.landing)
+        print(f"landed {path} ({path.stat().st_size / 1e6:.1f} MB)")
         return 0
 
     if args.command == "pipeline":
