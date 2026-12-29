@@ -7,8 +7,8 @@ whether that is a folder on your Mac or a Unity Catalog table on Databricks. Dat
 checks run at the end of every build and are recorded in ops.quality_checks; a failed
 error-level check stops the run.
 
-Market prices are optional: without a landed price file, the price tables are skipped.
-Once they exist, the stream job refreshes gold.price_comparison too.
+Market prices and products are optional: without a landed file, their tables are skipped.
+Once they exist, the stream job refreshes gold.price_comparison and gold.category_spend too.
 """
 
 import logging
@@ -20,7 +20,20 @@ from spendlens.pipeline.bronze import read_landing
 from spendlens.pipeline.gold import build_gold
 from spendlens.pipeline.lake import Lake, as_lake
 from spendlens.pipeline.prices import clean_prices, price_comparison, read_prices
-from spendlens.pipeline.quality import enforce, price_checks, record_checks, run_checks
+from spendlens.pipeline.products import (
+    category_spend,
+    clean_products,
+    grocery_lines,
+    match_items,
+    read_products,
+)
+from spendlens.pipeline.quality import (
+    enforce,
+    price_checks,
+    product_checks,
+    record_checks,
+    run_checks,
+)
 from spendlens.pipeline.silver import build_silver
 
 logger = logging.getLogger(__name__)
@@ -37,6 +50,17 @@ def build_prices(spark: SparkSession, landing: str, lake: Lake) -> dict[str, int
     counts["silver.market_prices_quarantine"] = lake.write(
         rejected, "silver.market_prices_quarantine"
     )
+    return counts
+
+
+def build_products(spark: SparkSession, landing: str, lake: Lake) -> dict[str, int]:
+    """Landed product files to bronze and silver products; nothing if none are landed."""
+    landed = read_products(spark, landing)
+    if landed is None:
+        return {}
+    counts = {"bronze.products": lake.write(landed, "bronze.products")}
+    products = clean_products(lake.read(spark, "bronze.products"))
+    counts["silver.products"] = lake.write(products, "silver.products")
     return counts
 
 
@@ -59,6 +83,13 @@ def build_downstream(spark: SparkSession, bronze: str, lake: Lake | Path) -> dic
         comparison = price_comparison(saved_silver["orders"], saved_silver["order_lines"], prices)
         counts["gold.price_comparison"] = lake.write(comparison, "gold.price_comparison")
         results += price_checks(spark, lake)
+    if lake.exists(spark, "silver.products"):
+        orders, lines = saved_silver["orders"], saved_silver["order_lines"]
+        matches = match_items(grocery_lines(orders, lines), lake.read(spark, "silver.products"))
+        counts["silver.item_matches"] = lake.write(matches, "silver.item_matches")
+        spend = category_spend(orders, lines, lake.read(spark, "silver.item_matches"))
+        counts["gold.category_spend"] = lake.write(spend, "gold.category_spend")
+        results += product_checks(spark, lake)
     record_checks(spark, lake, results)
     enforce(results)
     return counts
@@ -74,6 +105,7 @@ def run_pipeline(spark: SparkSession, landing: str | Path, lake: Lake | Path) ->
     lake = as_lake(lake)
     counts = {"bronze.events": lake.write(read_landing(spark, str(landing)), "bronze.events")}
     counts.update(build_prices(spark, str(landing), lake))
+    counts.update(build_products(spark, str(landing), lake))
     counts.update(build_downstream(spark, "bronze.events", lake))
     log_counts(counts)
     return counts

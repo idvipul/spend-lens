@@ -15,6 +15,11 @@ And once market prices are loaded:
 
   market prices have one row per month, zone and commodity   error
   the newest market price is at most 120 days old             warn
+
+And once products are loaded:
+
+  gold category spend adds up to the grocery lines           error
+  at least 80% of grocery spend has a category               warn
 """
 
 import logging
@@ -27,6 +32,7 @@ from pyspark.sql import functions as F
 
 from spendlens.pipeline.lake import Lake
 from spendlens.pipeline.prices import PRICE_KEY
+from spendlens.pipeline.products import NOT_MATCHED, grocery_lines
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +132,33 @@ def price_checks(
             age is not None and age <= max_age_days,
             "no prices" if age is None else f"{age} days",
             f"at most {max_age_days} days",
+            "warn",
+        ),
+    ]
+
+
+def product_checks(
+    spark: SparkSession, lake: Lake, min_matched_share: float = 0.8
+) -> list[CheckResult]:
+    """Check the category spend: no line lost or counted twice, and most of it matched."""
+    lines = grocery_lines(lake.read(spark, "silver.orders"), lake.read(spark, "silver.order_lines"))
+    spend = lake.read(spark, "gold.category_spend")
+    silver_total, gold_total = _total(lines, "line_total"), _total(spend, "spent")
+    matched = _total(spend.filter(F.col("category") != NOT_MATCHED), "spent")
+    share = float(matched / gold_total) if gold_total else 1.0
+    return [
+        CheckResult(
+            "gold category spend adds up to the grocery lines",
+            gold_total == silver_total,
+            f"gold {gold_total}, silver {silver_total}",
+            "equal",
+            "error",
+        ),
+        CheckResult(
+            f"at least {min_matched_share:.0%} of grocery spend has a category",
+            share >= min_matched_share,
+            f"{share:.1%}",
+            f"at least {min_matched_share:.0%}",
             "warn",
         ),
     ]

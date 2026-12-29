@@ -1,4 +1,4 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data prices pipeline publish stream show tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream bootstrap tf-migrate-state
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data prices products pipeline publish stream show tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream bootstrap tf-migrate-state
 
 PYTHON ?= python3
 VENV := .venv
@@ -56,6 +56,9 @@ data:  ## Generate sample purchases and land them as events under data/
 
 prices:  ## Download India's retail food prices (about 26 MB) to data/landing/prices
 	$(BIN)/spendlens prices
+
+products:  ## Download packaged foods sold in India (reads 1.6 GB, keeps about 2 MB; 5 to 15 minutes)
+	$(BIN)/spendlens products
 
 pipeline:  ## Build the bronze, silver and gold Delta tables under data/lake
 	$(BIN)/spendlens pipeline
