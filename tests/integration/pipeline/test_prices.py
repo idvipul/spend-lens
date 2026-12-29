@@ -14,6 +14,7 @@ import pytest
 
 from spendlens.contracts import EventEnvelope, PurchaseOrder
 from spendlens.pipeline.lake import PathLake
+from spendlens.pipeline.prices import grocery_quantities
 from spendlens.pipeline.quality import price_checks
 from spendlens.pipeline.run import run_pipeline
 
@@ -84,3 +85,21 @@ def test_old_prices_give_a_warning(spark, built):
     stale = price_checks(spark, lake, today=date(2027, 12, 1))
     assert [r.passed for r in fresh] == [True, True]
     assert [(r.passed, r.severity) for r in stale] == [(True, "error"), (False, "warn")]
+
+
+def test_shop_receipts_are_compared_but_restaurant_orders_are_not(spark):
+    day = date(2026, 12, 5)
+    orders = spark.createDataFrame(
+        [("e1", "me", "store", day), ("e2", "me", "food_delivery", day)],
+        ["event_id", "user_id", "channel", "order_date"],
+    )
+    lines = spark.createDataFrame(
+        [
+            (event_id, "Toned milk 500 ml", Decimal("2.000"), Decimal("56.00"), day)
+            for event_id in ("e1", "e2")
+        ],
+        "event_id string, item_name string, quantity decimal(12,3), "
+        "line_total decimal(12,2), order_date date",
+    )
+    (row,) = grocery_quantities(orders, lines).collect()
+    assert (row.market_quantity, row.line_total) == (Decimal("1.000"), Decimal("56.00"))
