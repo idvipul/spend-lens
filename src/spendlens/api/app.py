@@ -4,6 +4,7 @@
   POST /receipts        send one receipt photo or PDF, get the checked receipt back
   GET  /receipts        your receipts, newest first
   GET  /spend/monthly   what you spent each month
+  GET  /spend/by-kind   each month split by kind of spend: grocery apps, bills, shops, ...
   GET  /                the web app: a phone-friendly page that uses the routes above
 
 Every request but /health needs "Authorization: Bearer <access key>"; the key says whose
@@ -23,7 +24,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 
 from spendlens import __version__
-from spendlens.api.reports import monthly_spend, summary, user_orders
+from spendlens.api.reports import monthly_spend, spend_by_kind, summary, user_orders
 from spendlens.api.settings import Settings
 from spendlens.extract.land import INDIA, land_one, receipt_id_for
 from spendlens.extract.receipt import MAX_BYTES, MEDIA_TYPES, read_receipt
@@ -145,6 +146,10 @@ def create_app(
     @app.get("/spend/monthly")
     def spend_monthly(user: User) -> dict:
         return {"months": monthly_spend(user_orders(settings.landing_dir, user))}
+
+    @app.get("/spend/by-kind")
+    def spend_kinds(user: User) -> dict:
+        return {"kinds": spend_by_kind(user_orders(settings.landing_dir, user))}
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
