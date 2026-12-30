@@ -42,7 +42,9 @@ Copy this receipt or bill into the given fields.
 - Amounts: digits and a decimal point only, like 1250.50. A comma or point followed by three
   digits separates thousands, so 1,250 and 1.250 are both 1250.
 - Dates: receipts here write the day first, so 05/12/2026 is 5 December 2026.
-- lines: every item bought, in order. line_total is the amount charged for that line.
+- lines: every item bought, in order. line_total is the amount charged for that line,
+  including any tax added on that line. unit_price is the price charged per unit: when a
+  tax invoice prints a rate before tax and a tax per unit, unit_price is the two added up.
   quantity can be a weight, like 1.5.
 - fees: only charges such as delivery, handling, platform, packaging, small cart, surge or a tip.
 - taxes: only tax added on top of the item prices. If the prices already include GST, use 0,

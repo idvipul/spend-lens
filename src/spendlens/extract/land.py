@@ -75,8 +75,13 @@ def _line(line) -> dict:
     quantity, total = Decimal(line.quantity or "1"), _money(line.line_total)
     if quantity == 0:
         raise ValueError(f"quantity 0 for the item {line.name!r}")
-    # Many receipts print only the line's amount; the contract then checks the division.
-    price = _money(line.unit_price) if line.unit_price else (total / quantity).quantize(CENT)
+    # The line's amount is what was paid. Many receipts print only that, and Indian tax
+    # invoices often print a rate before GST next to an amount that includes it (rate 904.76
+    # plus tax 45.24 = 950.00). Either way the price paid per unit is amount / quantity.
+    # A misread amount is still caught: the lines must add up to the printed total.
+    price = _money(line.unit_price) if line.unit_price else None
+    if price is None or (quantity * price).quantize(CENT) != total:
+        price = (total / quantity).quantize(CENT)
     return {"name": line.name, "quantity": quantity, "unit_price": price, "line_total": total}
 
 
