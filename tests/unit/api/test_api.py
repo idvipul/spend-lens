@@ -200,6 +200,14 @@ def test_spend_by_kind_splits_each_month_biggest_first(api, reader):
     ]
 
 
+def test_a_receipt_that_fits_no_kind_counts_as_other(api, reader):
+    reader.answers.append(receipt(merchant="Sunrise School", channel="other"))
+    assert send(api).status_code == 201
+
+    kinds = api.get("/spend/by-kind", headers={"Authorization": f"Bearer {VIPUL}"}).json()
+    assert kinds["kinds"] == [{"month": "2026-12", "kind": "other", "orders": 1, "total": "330.00"}]
+
+
 def test_spend_by_kind_needs_a_key(api):
     assert api.get("/spend/by-kind").status_code == 401
 

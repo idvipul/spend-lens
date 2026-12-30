@@ -12,6 +12,8 @@ const KINDS = {
   store: "Shops",
   bill: "Bills",
   subscription: "Subscriptions",
+  restaurant: "Eating out",
+  other: "Other",
 };
 
 function money(text) {

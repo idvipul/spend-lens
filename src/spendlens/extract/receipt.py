@@ -46,6 +46,9 @@ Copy this receipt or bill into the given fields.
   including any tax added on that line. unit_price is the price charged per unit: when a
   tax invoice prints a rate before tax and a tax per unit, unit_price is the two added up.
   quantity can be a weight, like 1.5.
+- channel: the kind of spend. A meal eaten at a restaurant or cafe is restaurant; food ordered
+  through a delivery app is food_delivery. A shop, pharmacy or fuel station is store. Use
+  other when no kind fits, such as rent, school fees, travel tickets or a hospital bill.
 - fees: only charges such as delivery, handling, platform, packaging, small cart, surge or a tip.
 - taxes: only tax added on top of the item prices. If the prices already include GST, use 0,
   even when a CGST and SGST breakdown is printed.
