@@ -19,6 +19,7 @@ dev = [
   "pytest-cov>=5",
   "ruff>=0.8",
   "pre-commit>=4",
+  "httpx>=0.28",
 ]
 
 # The local Spark pipeline. Needs Java 17 or newer on the machine.
@@ -32,6 +33,13 @@ spark = [
 # Reading receipts with an AI model. Not needed on Databricks: receipts are read before landing.
 ai = [
   "anthropic>=2.25,<3",
+]
+
+# The web API: receipt uploads and monthly spend for the web and iPhone apps.
+api = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.32,<1",
+  "python-multipart>=0.0.20",
 ]
 
 [project.scripts]

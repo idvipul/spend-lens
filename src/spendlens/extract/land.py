@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
@@ -43,9 +44,25 @@ class ReceiptsResult:
     reasons: dict[str, str] = field(default_factory=dict)
 
 
-def receipt_id(path: Path, user_id: str) -> str:
-    digest = hashlib.sha256(user_id.encode() + b"|" + path.read_bytes()).hexdigest()
+@dataclass(frozen=True)
+class Outcome:
+    """What became of one receipt file."""
+
+    status: Literal["landed", "quarantined", "skipped"]
+    order_id: str
+    order: PurchaseOrder | None = None
+    reason: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+def receipt_id_for(data: bytes, user_id: str) -> str:
+    digest = hashlib.sha256(user_id.encode() + b"|" + data).hexdigest()
     return f"rcpt_{digest[:24]}"
+
+
+def receipt_id(path: Path, user_id: str) -> str:
+    return receipt_id_for(path.read_bytes(), user_id)
 
 
 def _money(text: str) -> Decimal:
@@ -100,6 +117,62 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text + "\n")
 
 
+def landed_path(landing_dir: Path, order_id: str) -> Path:
+    return landing_dir / SOURCE / f"events-{order_id}.jsonl"
+
+
+def land_one(
+    client,
+    path: Path,
+    *,
+    user_id: str,
+    landing_dir: Path,
+    quarantine_dir: Path,
+    model: str = MODEL,
+    effort: str = EFFORT,
+    read=read_receipt,
+) -> Outcome:
+    """Read one file and write it to landing, or to quarantine with the reason.
+
+    API errors pass through, because they are not the receipt's fault: try again later.
+    """
+    order_id = receipt_id(path, user_id)
+    landed = landed_path(landing_dir, order_id)
+    quarantined = quarantine_dir / SOURCE / f"events-{order_id}.jsonl"
+    if landed.exists():
+        event = EventEnvelope.model_validate_json(landed.read_text())
+        return Outcome("skipped", order_id, order=event.order())
+    receipt, tokens = None, (0, 0)
+    try:
+        reading = read(client, path, model=model, effort=effort)
+        receipt, tokens = reading.receipt, (reading.input_tokens, reading.output_tokens)
+        order = to_order(receipt, order_id)
+    except UnreadableReceipt as error:
+        reason = str(error)
+    except ValueError as error:
+        reason = _reason(error)
+    else:
+        event = EventEnvelope.for_order(
+            order,
+            source=SOURCE,
+            user_id=user_id,
+            event_time=datetime.combine(order.order_date, time(12), INDIA),
+            ingested_at=datetime.now(UTC),
+        )
+        _write(landed, event.model_dump_json())
+        quarantined.unlink(missing_ok=True)
+        logger.info("landed %s: %s, total %s", path.name, order.merchant, order.total)
+        return Outcome(
+            "landed", order_id, order=order, input_tokens=tokens[0], output_tokens=tokens[1]
+        )
+    fields = receipt.model_dump(mode="json") if receipt else None
+    _write(quarantined, json.dumps({"file": path.name, "reason": reason, "receipt": fields}))
+    logger.warning("quarantined %s: %s", path.name, reason)
+    return Outcome(
+        "quarantined", order_id, reason=reason, input_tokens=tokens[0], output_tokens=tokens[1]
+    )
+
+
 def land_receipts(
     client,
     files: list[Path],
@@ -115,19 +188,16 @@ def land_receipts(
 
     result = ReceiptsResult()
     for path in files:
-        order_id = receipt_id(path, user_id)
-        landed = landing_dir / SOURCE / f"events-{order_id}.jsonl"
-        quarantined = quarantine_dir / SOURCE / f"events-{order_id}.jsonl"
-        if landed.exists():
-            result.skipped += 1
-            continue
-        receipt = None
         try:
-            reading = read_receipt(client, path, model=model, effort=effort)
-            receipt = reading.receipt
-            result.input_tokens += reading.input_tokens
-            result.output_tokens += reading.output_tokens
-            order = to_order(receipt, order_id)
+            outcome = land_one(
+                client,
+                path,
+                user_id=user_id,
+                landing_dir=landing_dir,
+                quarantine_dir=quarantine_dir,
+                model=model,
+                effort=effort,
+            )
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
             raise  # every other file would fail the same way
         except anthropic.APIError as error:
@@ -135,27 +205,26 @@ def land_receipts(
             logger.error("could not read %s: %s", path.name, error)
             result.failed += 1
             continue
-        except ValueError as error:
-            reason = _reason(error)
-            fields = receipt.model_dump(mode="json") if receipt else None
-            bad = {"file": path.name, "reason": reason, "receipt": fields}
-            _write(quarantined, json.dumps(bad))
+        result.input_tokens += outcome.input_tokens
+        result.output_tokens += outcome.output_tokens
+        if outcome.status == "skipped":
+            result.skipped += 1
+        elif outcome.status == "landed":
+            result.landed += 1
+        else:
             result.quarantined += 1
-            result.reasons[path.name] = reason
-            logger.warning("quarantined %s: %s", path.name, reason)
-            continue
-        event = EventEnvelope.for_order(
-            order,
-            source=SOURCE,
-            user_id=user_id,
-            event_time=datetime.combine(order.order_date, time(12), INDIA),
-            ingested_at=datetime.now(UTC),
-        )
-        _write(landed, event.model_dump_json())
-        quarantined.unlink(missing_ok=True)
-        result.landed += 1
-        logger.info("landed %s: %s, total %s", path.name, order.merchant, order.total)
+            result.reasons[path.name] = outcome.reason or ""
     return result
 
 
-__all__ = ["ReceiptsResult", "UnreadableReceipt", "land_receipts", "receipt_id", "to_order"]
+__all__ = [
+    "Outcome",
+    "ReceiptsResult",
+    "UnreadableReceipt",
+    "land_one",
+    "land_receipts",
+    "landed_path",
+    "receipt_id",
+    "receipt_id_for",
+    "to_order",
+]

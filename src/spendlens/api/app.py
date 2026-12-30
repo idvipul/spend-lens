@@ -1,0 +1,160 @@
+"""The SpendLens web API.
+
+  GET  /health          is the API up (no key needed)
+  POST /receipts        send one receipt photo or PDF, get the checked receipt back
+  GET  /receipts        your receipts, newest first
+  GET  /spend/monthly   what you spent each month
+
+Every request but /health needs "Authorization: Bearer <access key>"; the key says whose
+receipts these are. Run it with `spendlens serve`.
+"""
+
+import secrets
+import tempfile
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from spendlens import __version__
+from spendlens.api.reports import monthly_spend, summary, user_orders
+from spendlens.api.settings import Settings
+from spendlens.extract.land import INDIA, land_one, receipt_id_for
+from spendlens.extract.receipt import MAX_BYTES, MEDIA_TYPES, read_receipt
+
+bearer = HTTPBearer(auto_error=False)
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    make_client: Callable | None = None,
+    read: Callable = read_receipt,
+) -> FastAPI:
+    """The app. Tests pass their own settings and a fake reader; production reads the env."""
+    settings = settings or Settings.from_env()
+    app = FastAPI(title="SpendLens", version=__version__)
+    app.state.settings = settings
+    app.state.client = None
+
+    def client():
+        """One AI client for the app's lifetime, made on the first upload."""
+        if app.state.client is None:
+            if make_client is None:
+                from spendlens.extract.receipt import make_client as default
+
+                app.state.client = default()
+            else:
+                app.state.client = make_client()
+        return app.state.client
+
+    def current_user(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    ) -> str:
+        if credentials is not None:
+            for key, user in settings.access_keys.items():
+                if secrets.compare_digest(credentials.credentials.encode(), key.encode()):
+                    return user
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "a valid access key is needed",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    User = Annotated[str, Depends(current_user)]
+
+    @app.get("/health")
+    def health() -> dict:
+        return {"status": "ok", "version": __version__}
+
+    @app.post("/receipts", status_code=status.HTTP_201_CREATED)
+    def upload_receipt(user: User, response: Response, file: Annotated[UploadFile, File()]):
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix not in MEDIA_TYPES:
+            raise HTTPException(
+                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "send a jpg, png, webp or pdf"
+            )
+        data = file.file.read(MAX_BYTES + 1)
+        if not data:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "the file is empty")
+        if len(data) > MAX_BYTES:
+            raise HTTPException(413, f"the file is over {MAX_BYTES / 1e6:.1f} MB")
+
+        folder = settings.uploads_dir / user
+        path = folder / f"{receipt_id_for(data, user)}{suffix}"
+        if not path.exists():
+            if uploads_today(folder) >= settings.daily_uploads:
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    f"{settings.daily_uploads} receipts a day is the limit; try tomorrow",
+                )
+            save(path, data)
+
+        try:
+            outcome = land_one(
+                client(),
+                path,
+                user_id=user,
+                landing_dir=settings.landing_dir,
+                quarantine_dir=settings.quarantine_dir,
+                model=settings.model,
+                read=read,
+            )
+        except Exception as error:
+            if is_api_error(error):
+                raise HTTPException(
+                    status.HTTP_502_BAD_GATEWAY,
+                    "the receipt reader is not available right now; try again in a minute",
+                ) from error
+            raise
+        if outcome.status == "quarantined":
+            raise HTTPException(
+                422,
+                f"this receipt doesn't add up, so it wasn't saved: {outcome.reason}",
+            )
+        body = {"status": outcome.status, "receipt": summary(outcome.order)}
+        if outcome.status == "skipped":
+            response.status_code = status.HTTP_200_OK  # seen before: nothing new was saved
+        return body
+
+    @app.get("/receipts")
+    def list_receipts(user: User) -> dict:
+        orders = user_orders(settings.landing_dir, user)
+        return {"receipts": [summary(order) for order in orders]}
+
+    @app.get("/spend/monthly")
+    def spend_monthly(user: User) -> dict:
+        return {"months": monthly_spend(user_orders(settings.landing_dir, user))}
+
+    return app
+
+
+def uploads_today(folder: Path) -> int:
+    """How many receipt files this user saved today, India time."""
+    if not folder.exists():
+        return 0
+    today = datetime.now(INDIA).date()
+    return sum(
+        1
+        for path in folder.iterdir()
+        if datetime.fromtimestamp(path.stat().st_mtime, INDIA).date() == today
+    )
+
+
+def save(path: Path, data: bytes) -> None:
+    """Write the file whole or not at all, so a half-written upload is never read."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        handle.write(data)
+    Path(handle.name).replace(path)
+
+
+def is_api_error(error: Exception) -> bool:
+    try:
+        import anthropic
+    except ImportError:
+        return False
+    return isinstance(error, anthropic.APIError)
