@@ -123,3 +123,19 @@ def test_unsupported_files_never_reach_the_api(tmp_path, claude, land):
     photo.write_bytes(b"x")
     assert land(photo).reasons == {"photo.heic": "unsupported file type .heic"}
     assert claude.requests == []
+
+
+def test_a_tax_invoice_line_counts_the_amount_paid(tmp_path, claude, land, reading):
+    """GST invoices print a rate before tax beside an amount that includes the tax."""
+    reading["lines"][0] |= {"quantity": "1", "unit_price": "47.62", "line_total": "56.00"}
+    claude.reply(reading)
+    assert land(write_sample(tmp_path / "receipt.pdf")).landed == 1
+    event = EventEnvelope.model_validate_json(_only_file(tmp_path / "landing").read_text())
+    first = event.order().lines[0]
+    assert (first.unit_price, first.line_total) == (Decimal("56.00"), Decimal("56.00"))
+
+
+def test_a_misread_line_amount_is_still_caught_by_the_total(tmp_path, claude, land, reading):
+    reading["lines"][0]["line_total"] = "65.00"
+    claude.reply(reading)
+    assert land(write_sample(tmp_path / "receipt.pdf")).quarantined == 1
