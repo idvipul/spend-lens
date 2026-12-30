@@ -1,4 +1,4 @@
-.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data prices products receipt-sample receipts measure-receipts pipeline publish stream show tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream bootstrap tf-migrate-state
+.PHONY: setup lint format test check clean docker-build docker-run up down logs kafka-smoke data prices products receipt-sample receipts measure-receipts pipeline publish stream show api tf-init tf-plan tf-apply tf-destroy upload publish-azure bundle-validate bundle-deploy bundle-run-batch bundle-run-stream bootstrap tf-migrate-state
 
 PYTHON ?= python3
 VENV := .venv
@@ -9,7 +9,7 @@ TF := terraform -chdir=infra/terraform
 setup:  ## Create the virtual env, install the package, dev tools and Spark, install git hooks
 	$(PYTHON) -m venv $(VENV)
 	$(BIN)/pip install --upgrade pip
-	$(BIN)/pip install -e ".[dev,spark,ai]"
+	$(BIN)/pip install -e ".[dev,spark,ai,api]"
 	$(BIN)/pre-commit install
 
 lint:  ## Check style and common bugs
@@ -83,6 +83,9 @@ stream:  ## Read new Kafka events into bronze with Spark streaming, then rebuild
 
 show:  ## Print a lake table, for example: make show TABLE=gold.monthly_spend
 	$(BIN)/spendlens show $(TABLE)
+
+api:  ## Run the web API on http://127.0.0.1:8000 (keys from .env; docs at /docs)
+	set -a; [ -f .env ] && . ./.env; set +a; $(BIN)/spendlens serve
 
 tf-init:  ## Download the Terraform providers and connect to the state in Azure
 	$(TF) init -backend-config=backend.hcl

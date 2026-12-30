@@ -13,6 +13,7 @@ spendlens register-schema
 spendlens publish
 spendlens stream
 spendlens show gold.monthly_spend --where "user_id = 'u_0001'"
+spendlens serve
 """
 
 import argparse
@@ -106,6 +107,10 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("--lake", type=Path, default=Path("data/lake"))
     show.add_argument("--where", help="a SQL filter, for example \"merchant = 'QuickCart'\"")
     show.add_argument("--limit", type=int, default=20)
+
+    serve = subcommands.add_parser("serve", help="Run the web API (upload receipts, see spend).")
+    serve.add_argument("--host", default=os.getenv("SPENDLENS_HOST", "127.0.0.1"))
+    serve.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")))
     return parser
 
 
@@ -261,6 +266,17 @@ def show_table(table: str, lake: Path, where: str | None, limit: int) -> int:
     return 0
 
 
+def run_serve(host: str, port: int) -> int:
+    """Serve the API with uvicorn until stopped (Ctrl+C)."""
+    try:
+        import uvicorn
+    except ImportError:
+        logger.error("the web API is not installed, run: pip install -e '.[dev,ai,api]'")
+        return 1
+    uvicorn.run("spendlens.api.app:create_app", factory=True, host=host, port=port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging()
@@ -349,6 +365,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "show":
         return show_table(args.table, args.lake, args.where, args.limit)
+
+    if args.command == "serve":
+        return run_serve(args.host, args.port)
 
     build_parser().print_help()
     return 0
