@@ -22,6 +22,8 @@ class Channel(StrEnum):
     STORE = "store"
     BILL = "bill"
     SUBSCRIPTION = "subscription"
+    RESTAURANT = "restaurant"
+    OTHER = "other"
 
 
 class FeeType(StrEnum):

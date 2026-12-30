@@ -5,6 +5,16 @@
 const KEY = "spendlens-key";
 const $ = (id) => document.getElementById(id);
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const KINDS = {
+  grocery_app: "Grocery apps",
+  food_delivery: "Food delivery",
+  online_shopping: "Online shopping",
+  store: "Shops",
+  bill: "Bills",
+  subscription: "Subscriptions",
+  restaurant: "Eating out",
+  other: "Other",
+};
 
 function money(text) {
   return rupees.format(Number(text));
@@ -65,7 +75,7 @@ function renderReceipt(receipt, heading) {
   show("result", true);
 }
 
-function renderMonths(months) {
+function renderMonths(months, kinds) {
   const box = $("months");
   if (!months.length) {
     box.replaceChildren(element("p", "No receipts yet.", "muted"));
@@ -85,6 +95,10 @@ function renderMonths(months) {
       const bar = element("div", undefined, "bar");
       bar.style.width = `${Math.max(4, (Number(month.total) / most) * 100)}%`;
       item.append(line, bar);
+      const parts = kinds
+        .filter((kind) => kind.month === month.month)
+        .map((kind) => `${KINDS[kind.kind] || kind.kind} ${money(kind.total)}`);
+      if (parts.length) item.append(element("p", parts.join(" · "), "muted"));
       if (Number(month.fees) > 0) item.append(element("p", `Fees: ${money(month.fees)}`, "muted"));
       return item;
     }),
@@ -108,8 +122,12 @@ function renderReceipts(receipts) {
 }
 
 async function refresh() {
-  const [months, receipts] = await Promise.all([api("/spend/monthly"), api("/receipts")]);
-  renderMonths(months.months);
+  const [months, kinds, receipts] = await Promise.all([
+    api("/spend/monthly"),
+    api("/spend/by-kind"),
+    api("/receipts"),
+  ]);
+  renderMonths(months.months, kinds.kinds);
   renderReceipts(receipts.receipts);
 }
 

@@ -46,6 +46,29 @@ def monthly_spend(orders: list[PurchaseOrder]) -> list[dict]:
     ]
 
 
+def spend_by_kind(orders: list[PurchaseOrder]) -> list[dict]:
+    """Each month split by kind of spend (grocery app, bill, store, ...), biggest first.
+
+    The kind is the order's channel, the same column gold.monthly_spend groups by.
+    """
+    totals: dict[tuple[str, str], Decimal] = defaultdict(lambda: ZERO)
+    counts: dict[tuple[str, str], int] = defaultdict(int)
+    for order in orders:
+        key = (order.order_date.strftime("%Y-%m"), str(order.channel))
+        totals[key] += order.total
+        counts[key] += 1
+    newest_and_biggest = sorted(totals, key=lambda key: (key[0], totals[key]), reverse=True)
+    return [
+        {
+            "month": month,
+            "kind": kind,
+            "orders": counts[month, kind],
+            "total": str(totals[month, kind]),
+        }
+        for month, kind in newest_and_biggest
+    ]
+
+
 def summary(order: PurchaseOrder) -> dict:
     """What the app shows for one receipt."""
     return {

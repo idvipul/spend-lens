@@ -14,11 +14,13 @@ VIPUL = "vipul-key-0123456789"
 DEMO = "demo-key-0123456789x"
 
 
-def receipt(total="330.00", date="2026-12-05", merchant="Green Basket Stores") -> Receipt:
+def receipt(
+    total="330.00", date="2026-12-05", merchant="Green Basket Stores", channel="store"
+) -> Receipt:
     return Receipt.model_validate(
         {
             "merchant": merchant,
-            "channel": "store",
+            "channel": channel,
             "purchase_date": date,
             "currency": "INR",
             "lines": [
@@ -182,6 +184,32 @@ def test_reports_add_up_one_users_receipts_by_month(api, reader):
     ]
     receipts = api.get("/receipts", headers={"Authorization": f"Bearer {VIPUL}"}).json()
     assert [r["date"] for r in receipts["receipts"]] == ["2026-12-07", "2026-12-05", "2026-11-20"]
+
+
+def test_spend_by_kind_splits_each_month_biggest_first(api, reader):
+    reader.answers.append(receipt(date="2026-12-05"))
+    reader.answers.append(receipt(date="2026-12-07", merchant="Fresh Mart"))
+    reader.answers.append(receipt(date="2026-11-20", merchant="City Power", channel="bill"))
+    for number in range(3):
+        send(api, content=f"photo-{number}".encode())
+
+    kinds = api.get("/spend/by-kind", headers={"Authorization": f"Bearer {VIPUL}"}).json()
+    assert kinds["kinds"] == [
+        {"month": "2026-12", "kind": "store", "orders": 2, "total": "660.00"},
+        {"month": "2026-11", "kind": "bill", "orders": 1, "total": "330.00"},
+    ]
+
+
+def test_a_receipt_that_fits_no_kind_counts_as_other(api, reader):
+    reader.answers.append(receipt(merchant="Sunrise School", channel="other"))
+    assert send(api).status_code == 201
+
+    kinds = api.get("/spend/by-kind", headers={"Authorization": f"Bearer {VIPUL}"}).json()
+    assert kinds["kinds"] == [{"month": "2026-12", "kind": "other", "orders": 1, "total": "330.00"}]
+
+
+def test_spend_by_kind_needs_a_key(api):
+    assert api.get("/spend/by-kind").status_code == 401
 
 
 def test_an_ai_outage_asks_to_try_again(api, reader):
