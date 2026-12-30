@@ -59,7 +59,7 @@ SpendLens is a data platform first. The upload page is a small web app, and repo
 ## How it works
 
 1. **Collect.** Orders, bills and receipts arrive as files or as events on a Kafka topic, all in one shared format.
-2. **Clean and check.** Data moves through bronze (as received), silver (parsed, deduplicated, checked) and gold (ready for reports). Rows that fail a rule go to a quarantine table, and personal details are scrubbed before silver.
+2. **Clean and check.** Data moves through bronze (as received), silver (parsed, deduplicated, checked) and gold (ready for reports). Rows that fail a rule go to a quarantine table.
 3. **Report.** Gold tables feed the monthly summary, alerts and a SQL dashboard.
 
 ### One order, end to end
@@ -121,7 +121,7 @@ flowchart LR
     end
     subgraph Lakehouse["Azure Databricks + Unity Catalog"]
         BR[Bronze<br/>as received + lineage]
-        SI[Silver<br/>parsed, checked, scrubbed]
+        SI[Silver<br/>parsed, checked]
         GO[Gold<br/>purchases + marts]
         Q[Quarantine]
     end
@@ -179,21 +179,21 @@ Contains information from Open Food Facts, which is made available under the [Op
 | Cloud | Azure: ADLS Gen2, Azure Databricks, Event Hubs, Key Vault |
 | Processing | PySpark, Auto Loader, Structured Streaming, Delta Lake |
 | Governance | Unity Catalog: catalogs, volumes, lineage, access control |
-| Quality | Expectations, quarantine tables, personal-data scrubber |
+| Quality | Data quality checks, quarantine tables, sums checked by code |
 | AI | Claude reads receipts into typed fields (Pydantic), accuracy measured on public labelled receipts |
 | Delivery | Docker, Databricks Asset Bundles, Terraform, GitHub Actions |
 
 ## Privacy by design
 
 - SpendLens works from orders, bills and receipts you share. It does not read bank accounts, UPI apps or SMS; any future bank or UPI link would be opt-in and through a regulated channel.
-- One-time passwords, card-like numbers, UPI ids and phone numbers are removed before data reaches silver.
+- Removing one-time passwords, card-like numbers, UPI ids and phone numbers in code, before data reaches silver, is planned.
 - Receipt files you choose to read are sent to the Claude API, and nothing else is. The model is told to leave out names, phone numbers, addresses, UPI ids and card numbers.
 - Secrets live in Azure Key Vault, never in code or Git.
-- Every report shows a coverage figure, so nobody mistakes it for a full bank statement.
+- Reports will show a coverage figure, so nobody mistakes them for a full bank statement.
 
 ## Getting started
 
-Needs Python 3.11 or newer, Git and Docker. The `make` commands arrive with the project setup work that is in progress.
+Needs Python 3.11 or newer, Git and Docker.
 
 ```bash
 git clone https://github.com/idvipul/spend-lens.git
@@ -202,6 +202,14 @@ make setup   # virtual environment, dependencies and pre-commit hooks
 make test
 ```
 
+### Try the app on your laptop
+
+1. Copy `.env.example` to `.env`. Add a Claude API key as `ANTHROPIC_API_KEY`, and one or more access keys as `SPENDLENS_ACCESS_KEYS=yourname:a-long-random-key`.
+2. Run `make api` and open http://127.0.0.1:8000.
+3. Enter your access key, then take or choose a photo of a receipt. SpendLens reads it, checks that it adds up, and shows it with your spend by month.
+
+On an iPhone, open the page in Safari and choose **Share > Add to Home Screen** to use it like an app. The API itself is described at http://127.0.0.1:8000/docs.
+
 ## Status
 
-Phase 1 is in progress: project setup first, then open-data ingestion into bronze.
+Phases 1 and 2 run end to end: synthetic orders and market prices through batch and streaming pipelines on Azure Databricks, data quality checks, and receipts read by AI and checked before they count. Phase 3 has started with the upload API and the web app.

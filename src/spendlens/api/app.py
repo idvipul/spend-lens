@@ -4,11 +4,13 @@
   POST /receipts        send one receipt photo or PDF, get the checked receipt back
   GET  /receipts        your receipts, newest first
   GET  /spend/monthly   what you spent each month
+  GET  /                the web app: a phone-friendly page that uses the routes above
 
 Every request but /health needs "Authorization: Bearer <access key>"; the key says whose
 receipts these are. Run it with `spendlens serve`.
 """
 
+import mimetypes
 import secrets
 import tempfile
 from collections.abc import Callable
@@ -16,8 +18,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile, status
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 
 from spendlens import __version__
 from spendlens.api.reports import monthly_spend, summary, user_orders
@@ -26,6 +29,20 @@ from spendlens.extract.land import INDIA, land_one, receipt_id_for
 from spendlens.extract.receipt import MAX_BYTES, MEDIA_TYPES, read_receipt
 
 bearer = HTTPBearer(auto_error=False)
+
+STATIC = Path(__file__).parent / "static"
+# Not every system knows this type, and phones want it to read the home-screen details.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+# The page loads only its own files and talks only to this API. /docs loads its own
+# scripts from a CDN, so it is left out.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
 
 
 def create_app(
@@ -128,6 +145,16 @@ def create_app(
     @app.get("/spend/monthly")
     def spend_monthly(user: User) -> dict:
         return {"months": monthly_spend(user_orders(settings.landing_dir, user))}
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        if not request.url.path.startswith(("/docs", "/redoc")):
+            response.headers.update(SECURITY_HEADERS)
+        return response
+
+    # Last, so the routes above come first: everything else is a file of the web app.
+    app.mount("/", StaticFiles(directory=STATIC, html=True), name="web")
 
     return app
 
