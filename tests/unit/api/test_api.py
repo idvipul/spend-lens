@@ -1,0 +1,193 @@
+"""The web API, with a fake receipt reader so no AI call is made."""
+
+import pytest
+
+pytest.importorskip("fastapi", reason="install the api extra")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from spendlens.api.app import create_app  # noqa: E402
+from spendlens.api.settings import Settings  # noqa: E402
+from spendlens.extract.receipt import Reading, Receipt, UnreadableReceipt  # noqa: E402
+
+VIPUL = "vipul-key-0123456789"
+DEMO = "demo-key-0123456789x"
+
+
+def receipt(total="330.00", date="2026-12-05", merchant="Green Basket Stores") -> Receipt:
+    return Receipt.model_validate(
+        {
+            "merchant": merchant,
+            "channel": "store",
+            "purchase_date": date,
+            "currency": "INR",
+            "lines": [
+                {
+                    "name": "Toned milk 500 ml",
+                    "quantity": "2",
+                    "unit_price": "28.00",
+                    "line_total": "56.00",
+                },
+                {
+                    "name": "Paneer 200 g",
+                    "quantity": "2",
+                    "unit_price": "89.50",
+                    "line_total": "179.00",
+                },
+                {
+                    "name": "Atta 1 kg",
+                    "quantity": "1",
+                    "unit_price": "110.00",
+                    "line_total": "110.00",
+                },
+            ],
+            "fees": [],
+            "discount": "15.50",
+            "taxes": "0",
+            "round_off": "0.50",
+            "total": total,
+        }
+    )
+
+
+class FakeReader:
+    """Answers each read with the next queued receipt, or raises the queued error."""
+
+    def __init__(self):
+        self.answers, self.calls = [], 0
+
+    def __call__(self, client, path, *, model, effort):
+        self.calls += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return Reading(answer, input_tokens=1000, output_tokens=200)
+
+
+@pytest.fixture
+def reader():
+    return FakeReader()
+
+
+@pytest.fixture
+def settings(tmp_path):
+    return Settings(
+        data_dir=tmp_path / "app", access_keys={VIPUL: "vipul", DEMO: "demo"}, daily_uploads=3
+    )
+
+
+@pytest.fixture
+def api(settings, reader):
+    app = create_app(settings, make_client=lambda: object(), read=reader)
+    return TestClient(app)
+
+
+def send(api, content=b"photo-1", key=VIPUL, name="receipt.jpg"):
+    return api.post(
+        "/receipts",
+        headers={"Authorization": f"Bearer {key}"},
+        files={"file": (name, content, "image/jpeg")},
+    )
+
+
+def test_health_needs_no_key(api):
+    response = api.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong-key-0123456789"}])
+def test_every_other_route_needs_a_valid_key(api, headers):
+    for path in ("/receipts", "/spend/monthly"):
+        assert api.get(path, headers=headers).status_code == 401
+
+
+def test_a_receipt_that_adds_up_is_saved_and_returned(api, reader, settings):
+    reader.answers.append(receipt())
+    response = send(api)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "landed"
+    assert body["receipt"]["merchant"] == "Green Basket Stores"
+    assert body["receipt"]["total"] == "330.00"
+    assert len(list((settings.landing_dir / "receipts").glob("*.jsonl"))) == 1
+    assert len(list((settings.uploads_dir / "vipul").iterdir())) == 1
+
+
+def test_the_same_file_is_read_once(api, reader):
+    reader.answers.append(receipt())
+    assert send(api).status_code == 201
+    again = send(api)
+    assert again.status_code == 200
+    assert again.json()["status"] == "skipped"
+    assert reader.calls == 1
+
+
+def test_a_receipt_that_does_not_add_up_is_refused(api, reader, settings):
+    reader.answers.append(receipt(total="999.00"))
+    response = send(api)
+    assert response.status_code == 422
+    assert "doesn't add up" in response.json()["detail"]
+    assert not (settings.landing_dir / "receipts").exists()
+
+
+def test_an_unreadable_file_is_refused(api, reader):
+    reader.answers.append(UnreadableReceipt("no usable answer from the model: refusal"))
+    assert send(api).status_code == 422
+
+
+def test_wrong_file_types_and_empty_files_are_refused(api, reader):
+    assert send(api, name="notes.txt").status_code == 415
+    assert send(api, content=b"").status_code == 400
+    assert reader.calls == 0
+
+
+def test_the_daily_limit_stops_new_uploads(api, reader):
+    for number in range(3):
+        reader.answers.append(receipt(date=f"2026-12-0{number + 1}"))
+        assert send(api, content=f"photo-{number}".encode()).status_code == 201
+    assert send(api, content=b"photo-4").status_code == 429
+    assert reader.calls == 3
+
+
+def test_reports_add_up_one_users_receipts_by_month(api, reader):
+    reader.answers += [receipt(date="2026-11-20"), receipt(date="2026-12-05")]
+    reader.answers.append(receipt(date="2026-12-07", merchant="Fresh Mart"))
+    for number in range(3):
+        send(api, content=f"photo-{number}".encode())
+    reader.answers.append(receipt())
+    send(api, content=b"someone-else", key=DEMO)
+
+    months = api.get("/spend/monthly", headers={"Authorization": f"Bearer {VIPUL}"}).json()
+    assert months["months"] == [
+        {
+            "month": "2026-12",
+            "orders": 2,
+            "items": "690.00",
+            "fees": "0.00",
+            "taxes": "0.00",
+            "discounts": "31.00",
+            "total": "660.00",
+        },
+        {
+            "month": "2026-11",
+            "orders": 1,
+            "items": "345.00",
+            "fees": "0.00",
+            "taxes": "0.00",
+            "discounts": "15.50",
+            "total": "330.00",
+        },
+    ]
+    receipts = api.get("/receipts", headers={"Authorization": f"Bearer {VIPUL}"}).json()
+    assert [r["date"] for r in receipts["receipts"]] == ["2026-12-07", "2026-12-05", "2026-11-20"]
+
+
+def test_an_ai_outage_asks_to_try_again(api, reader):
+    anthropic = pytest.importorskip("anthropic", reason="install the ai extra")
+    import httpx2
+
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    reader.answers.append(anthropic.APIConnectionError(request=request))
+    assert send(api).status_code == 502

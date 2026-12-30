@@ -1,0 +1,70 @@
+"""Reports straight from one user's landed receipts, the same sums as the gold tables.
+
+gold.monthly_spend groups by user, month, channel and merchant in Spark. One person has a
+few hundred receipts at most, so the API adds them up in plain Python instead, and a new
+receipt shows in the totals the moment it lands.
+"""
+
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+from spendlens.contracts import EventEnvelope, PurchaseOrder
+from spendlens.extract.land import SOURCE
+
+ZERO = Decimal("0.00")
+AMOUNTS = ("items", "fees", "taxes", "discounts", "total")
+
+
+def user_orders(landing_dir: Path, user_id: str) -> list[PurchaseOrder]:
+    """Every landed receipt of this user, newest bill first."""
+    orders = []
+    for path in sorted((landing_dir / SOURCE).glob("events-*.jsonl")):
+        event = EventEnvelope.model_validate_json(path.read_text())
+        if event.user_id == user_id:
+            orders.append(event.order())
+    return sorted(orders, key=lambda order: (order.order_date, order.order_id), reverse=True)
+
+
+def monthly_spend(orders: list[PurchaseOrder]) -> list[dict]:
+    """One row per month, newest first: receipts, items, fees, taxes, discounts and total."""
+    months: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
+    counts: dict[str, int] = defaultdict(int)
+    for order in orders:
+        month = order.order_date.strftime("%Y-%m")
+        row = months[month]
+        counts[month] += 1
+        row["items"] += order.item_total
+        row["fees"] += order.fees_total
+        row["taxes"] += order.taxes
+        row["discounts"] += order.discount
+        row["total"] += order.total
+    return [
+        {"month": month, "orders": counts[month]}
+        | {name: str(months[month][name]) for name in AMOUNTS}
+        for month in sorted(months, reverse=True)
+    ]
+
+
+def summary(order: PurchaseOrder) -> dict:
+    """What the app shows for one receipt."""
+    return {
+        "receipt_id": order.order_id,
+        "merchant": order.merchant,
+        "channel": order.channel,
+        "date": order.order_date.isoformat(),
+        "lines": [
+            {
+                "name": line.name,
+                "quantity": str(line.quantity),
+                "unit_price": str(line.unit_price),
+                "line_total": str(line.line_total),
+            }
+            for line in order.lines
+        ],
+        "items": str(order.item_total),
+        "fees": str(order.fees_total),
+        "taxes": str(order.taxes),
+        "discount": str(order.discount),
+        "total": str(order.total),
+    }
