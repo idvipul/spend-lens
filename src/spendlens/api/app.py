@@ -10,6 +10,7 @@ Every request but /health needs "Authorization: Bearer <access key>"; the key sa
 receipts these are. Run it with `spendlens serve`.
 """
 
+import mimetypes
 import secrets
 import tempfile
 from collections.abc import Callable
@@ -30,6 +31,8 @@ from spendlens.extract.receipt import MAX_BYTES, MEDIA_TYPES, read_receipt
 bearer = HTTPBearer(auto_error=False)
 
 STATIC = Path(__file__).parent / "static"
+# Not every system knows this type, and phones want it to read the home-screen details.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 # The page loads only its own files and talks only to this API. /docs loads its own
 # scripts from a CDN, so it is left out.
 SECURITY_HEADERS = {
