@@ -3,6 +3,9 @@
   GET  /health          is the API up (no key needed)
   POST /receipts        send one receipt photo or PDF, get the checked receipt back
   GET  /receipts        your receipts, newest first
+  PATCH  /receipts/{id} change a receipt's kind of spend, like {"kind": "restaurant"}
+  DELETE /receipts/{id} delete a receipt, its photo and any change to it
+  GET  /usage           how many receipts you can still send today
   GET  /spend/monthly   what you spent each month
   GET  /spend/by-kind   each month split by kind of spend: grocery apps, bills, shops, ...
   GET  /                the web app: a phone-friendly page that uses the routes above
@@ -13,21 +16,25 @@ with `spendlens serve`.
 """
 
 import mimetypes
+import re
 import secrets
 import tempfile
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from spendlens import __version__
+from spendlens.api.edits import forget, load_kinds, set_kind
 from spendlens.api.reports import monthly_spend, spend_by_kind, summary, user_orders
 from spendlens.api.settings import Settings
-from spendlens.extract.land import INDIA, land_one, receipt_id_for
+from spendlens.api.usage import reads_today, record_read
+from spendlens.contracts import Channel, EventEnvelope
+from spendlens.extract.land import SOURCE, land_one, landed_path, receipt_id_for
 from spendlens.extract.receipt import MAX_BYTES, MEDIA_TYPES, read_receipt
 
 bearer = HTTPBearer(auto_error=False)
@@ -59,6 +66,15 @@ SIGNATURES = {
     ".png": b"\x89PNG\r\n\x1a\n",
     ".pdf": b"%PDF-",
 }
+
+
+# A receipt id is "rcpt_" and 24 hex digits. Checking it first keeps a request from
+# naming any other file on the server.
+RECEIPT_ID = re.compile(r"^rcpt_[0-9a-f]{24}$")
+
+
+class KindChange(BaseModel):
+    kind: Channel
 
 
 def create_app(
@@ -121,19 +137,23 @@ def create_app(
                 status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, f"this file isn't a real {suffix} file"
             )
 
-        folder = settings.uploads_dir / user
-        path = folder / f"{receipt_id_for(data, user)}{suffix}"
-        if not path.exists():
-            if uploads_today(folder) >= settings.daily_uploads:
+        receipt_id = receipt_id_for(data, user)
+        path = settings.uploads_dir / user / f"{receipt_id}{suffix}"
+        # A receipt already saved costs nothing. Anything else is a paid read, so it counts
+        # against today's limits, also when the same file was refused before.
+        if not landed_path(settings.landing_dir, receipt_id).exists():
+            if reads_today(settings.usage_dir, user) >= settings.daily_uploads:
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     f"{settings.daily_uploads} receipts a day is the limit; try tomorrow",
                 )
-            if uploads_today_all(settings.uploads_dir) >= settings.daily_uploads_total:
+            if reads_today(settings.usage_dir) >= settings.daily_uploads_total:
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     "SpendLens has read all the receipts it can today; try tomorrow",
                 )
+            record_read(settings.usage_dir, user)
+        if not path.exists():
             save(path, data)
 
         try:
@@ -163,18 +183,56 @@ def create_app(
             response.status_code = status.HTTP_200_OK  # seen before: nothing new was saved
         return body
 
+    @app.get("/usage")
+    def usage(user: User) -> dict:
+        used = reads_today(settings.usage_dir, user)
+        return {
+            "used": used,
+            "limit": settings.daily_uploads,
+            "left": max(0, settings.daily_uploads - used),
+        }
+
+    def orders_of(user: str):
+        return user_orders(settings.landing_dir, user, load_kinds(settings.edits_dir, user))
+
+    def own_receipt(user: str, receipt_id: str) -> Path:
+        """The landed file of one of this user's receipts, or 404 for anything else."""
+        if RECEIPT_ID.fullmatch(receipt_id):
+            path = landed_path(settings.landing_dir, receipt_id)
+            if (
+                path.exists()
+                and EventEnvelope.model_validate_json(path.read_text()).user_id == user
+            ):
+                return path
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such receipt")
+
     @app.get("/receipts")
     def list_receipts(user: User) -> dict:
-        orders = user_orders(settings.landing_dir, user)
-        return {"receipts": [summary(order) for order in orders]}
+        return {"receipts": [summary(order) for order in orders_of(user)]}
+
+    @app.patch("/receipts/{receipt_id}")
+    def change_kind(user: User, receipt_id: str, change: KindChange) -> dict:
+        own_receipt(user, receipt_id)
+        set_kind(settings.edits_dir, user, receipt_id, change.kind.value)
+        order = next(order for order in orders_of(user) if order.order_id == receipt_id)
+        return {"receipt": summary(order)}
+
+    @app.delete("/receipts/{receipt_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_receipt(user: User, receipt_id: str) -> Response:
+        own_receipt(user, receipt_id).unlink()
+        for photo in (settings.uploads_dir / user).glob(f"{receipt_id}.*"):
+            photo.unlink()
+        (settings.quarantine_dir / SOURCE / f"events-{receipt_id}.jsonl").unlink(missing_ok=True)
+        forget(settings.edits_dir, user, receipt_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @app.get("/spend/monthly")
     def spend_monthly(user: User) -> dict:
-        return {"months": monthly_spend(user_orders(settings.landing_dir, user))}
+        return {"months": monthly_spend(orders_of(user))}
 
     @app.get("/spend/by-kind")
     def spend_kinds(user: User) -> dict:
-        return {"kinds": spend_by_kind(user_orders(settings.landing_dir, user))}
+        return {"kinds": spend_by_kind(orders_of(user))}
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -194,25 +252,6 @@ def looks_like(data: bytes, suffix: str) -> bool:
     if suffix == ".webp":
         return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
     return data.startswith(SIGNATURES[suffix])
-
-
-def uploads_today(folder: Path) -> int:
-    """How many receipt files this user saved today, India time."""
-    if not folder.exists():
-        return 0
-    today = datetime.now(INDIA).date()
-    return sum(
-        1
-        for path in folder.iterdir()
-        if datetime.fromtimestamp(path.stat().st_mtime, INDIA).date() == today
-    )
-
-
-def uploads_today_all(uploads_dir: Path) -> int:
-    """How many receipt files all users together saved today, India time."""
-    if not uploads_dir.exists():
-        return 0
-    return sum(uploads_today(folder) for folder in uploads_dir.iterdir() if folder.is_dir())
 
 
 def save(path: Path, data: bytes) -> None:

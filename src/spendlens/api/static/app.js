@@ -1,4 +1,5 @@
 // The SpendLens page: one access key, one upload button, the monthly totals and the receipts.
+// A receipt can be opened to change its kind of spend or to delete it.
 // Every value from the API is shown with textContent, never as HTML, so a receipt can't
 // inject anything into the page.
 
@@ -43,7 +44,7 @@ function row(cells) {
 }
 
 async function api(path, options = {}) {
-  const headers = { Authorization: `Bearer ${localStorage.getItem(KEY)}` };
+  const headers = { ...options.headers, Authorization: `Bearer ${localStorage.getItem(KEY)}` };
   const response = await fetch(path, { ...options, headers });
   const body = await response.json().catch(() => ({}));
   if (response.status === 401) {
@@ -56,9 +57,10 @@ async function api(path, options = {}) {
 
 function renderReceipt(receipt, heading) {
   const box = $("result");
+  const kind = KINDS[receipt.channel] || receipt.channel;
   box.replaceChildren(
     element("h2", heading),
-    element("p", `${receipt.merchant} · ${receipt.date}`, "muted"),
+    element("p", `${receipt.merchant} · ${receipt.date} · ${kind}`, "muted"),
   );
   const table = document.createElement("table");
   for (const line of receipt.lines) {
@@ -71,8 +73,59 @@ function renderReceipt(receipt, heading) {
     table.append(row([["Discount"], [`− ${money(receipt.discount)}`, "amount"]]));
   }
   table.append(row([["Total", "total"], [money(receipt.total), "amount total"]]));
-  box.append(table);
+  box.append(table, receiptControls(receipt));
   show("result", true);
+}
+
+// A kind picker and a delete button under an opened receipt.
+function receiptControls(receipt) {
+  const controls = element("div", undefined, "controls");
+  const label = element("label", "Kind of spend ");
+  const select = document.createElement("select");
+  for (const [value, name] of Object.entries(KINDS)) {
+    const option = element("option", name);
+    option.value = value;
+    option.selected = value === receipt.channel;
+    select.append(option);
+  }
+  select.addEventListener("change", () => changeKind(receipt.receipt_id, select.value));
+  label.append(select);
+  const remove = element("button", "Delete receipt", "danger");
+  remove.type = "button";
+  remove.addEventListener("click", () => deleteReceipt(receipt));
+  controls.append(label, remove);
+  return controls;
+}
+
+async function changeKind(receiptId, kind) {
+  message("receipt-error");
+  try {
+    const body = await api(`/receipts/${encodeURIComponent(receiptId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind }),
+    });
+    renderReceipt(body.receipt, "Receipt");
+    await refresh();
+  } catch (error) {
+    if (error.message !== "signed out") message("receipt-error", error.message);
+  }
+}
+
+async function deleteReceipt(receipt) {
+  if (!confirm(`Delete the ${receipt.merchant} receipt of ${money(receipt.total)}?`)) return;
+  message("receipt-error");
+  try {
+    await api(`/receipts/${encodeURIComponent(receipt.receipt_id)}`, { method: "DELETE" });
+    show("result", false);
+    await refresh();
+  } catch (error) {
+    if (error.message !== "signed out") message("receipt-error", error.message);
+  }
+}
+
+function renderUsage(usage) {
+  message("usage", `${usage.left} of ${usage.limit} uploads left today`);
 }
 
 function renderMonths(months, kinds) {
@@ -122,13 +175,15 @@ function renderReceipts(receipts) {
 }
 
 async function refresh() {
-  const [months, kinds, receipts] = await Promise.all([
+  const [months, kinds, receipts, usage] = await Promise.all([
     api("/spend/monthly"),
     api("/spend/by-kind"),
     api("/receipts"),
+    api("/usage"),
   ]);
   renderMonths(months.months, kinds.kinds);
   renderReceipts(receipts.receipts);
+  renderUsage(usage);
 }
 
 async function upload(file) {

@@ -9,20 +9,26 @@ from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
 
-from spendlens.contracts import EventEnvelope, PurchaseOrder
+from spendlens.contracts import Channel, EventEnvelope, PurchaseOrder
 from spendlens.extract.land import SOURCE
 
 ZERO = Decimal("0.00")
 AMOUNTS = ("items", "fees", "taxes", "discounts", "total")
 
 
-def user_orders(landing_dir: Path, user_id: str) -> list[PurchaseOrder]:
-    """Every landed receipt of this user, newest bill first."""
+def user_orders(
+    landing_dir: Path, user_id: str, kinds: dict[str, str] | None = None
+) -> list[PurchaseOrder]:
+    """Every landed receipt of this user, newest bill first, with the kinds they changed."""
+    kinds = kinds or {}
     orders = []
     for path in sorted((landing_dir / SOURCE).glob("events-*.jsonl")):
         event = EventEnvelope.model_validate_json(path.read_text())
         if event.user_id == user_id:
-            orders.append(event.order())
+            order = event.order()
+            if order.order_id in kinds:
+                order = order.model_copy(update={"channel": Channel(kinds[order.order_id])})
+            orders.append(order)
     return sorted(orders, key=lambda order: (order.order_date, order.order_id), reverse=True)
 
 

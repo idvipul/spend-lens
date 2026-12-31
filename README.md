@@ -208,7 +208,7 @@ make test
 2. Run `make api` and open http://127.0.0.1:8000.
 3. Enter your access key, then take or choose a photo of a receipt. SpendLens reads it, checks that it adds up, and shows it with your spend by month and by kind of spend, like shops, bills and food delivery.
 
-On an iPhone, open the page in Safari and choose **Share > Add to Home Screen** to use it like an app. The API itself is described at http://127.0.0.1:8000/docs.
+On an iPhone, open the page in Safari and choose **Share > Add to Home Screen** to use it like an app. The API itself is described at http://127.0.0.1:8000/docs once `SPENDLENS_DOCS=true` is in `.env`.
 
 ## Status
 
