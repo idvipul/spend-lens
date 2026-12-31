@@ -69,6 +69,14 @@ jobs:
         run: terraform init -backend=false -input=false
       - name: Validate
         run: terraform validate
+      - name: Format, the web app's Terraform
+        working-directory: infra/web
+        run: terraform fmt -check -recursive
+      - name: Validate, the web app's Terraform
+        working-directory: infra/web
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
 
   docker-build:
     runs-on: ubuntu-latest

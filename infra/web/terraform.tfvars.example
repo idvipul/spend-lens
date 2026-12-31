@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (Git ignores it) and fill in. Never commit the real file.
+# The image tag is not set here: make web-plan passes it (TAG=...).
+subscription_id   = "00000000-0000-0000-0000-000000000000"
+anthropic_api_key = "sk-ant-..."
+access_keys       = "vipul:a-long-random-key,demo:another-long-random-key"
+alert_email       = "you@example.com"
+
+# Optional
+# daily_uploads       = 20
+# daily_uploads_total = 20
+# monthly_budget      = 500

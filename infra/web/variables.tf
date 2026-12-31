@@ -1,0 +1,66 @@
+# Inputs. Real values go in infra/web/terraform.tfvars, which Git ignores; see
+# terraform.tfvars.example. The two secrets end up in the Terraform state, which sits in
+# private Azure storage that only you can read.
+
+variable "subscription_id" {
+  description = "The Azure subscription (az account show --query id -o tsv)."
+  type        = string
+}
+
+variable "location" {
+  description = "Azure region. Central India keeps the data in India."
+  type        = string
+  default     = "centralindia"
+}
+
+variable "image" {
+  description = "The app's container image, built and pushed by the Web image workflow."
+  type        = string
+  default     = "ghcr.io/idvipul/spend-lens"
+}
+
+variable "image_tag" {
+  description = "Which build to run: the short commit id the Web image workflow tagged it with."
+  type        = string
+}
+
+variable "anthropic_api_key" {
+  description = "The Claude API key that reads receipts."
+  type        = string
+  sensitive   = true
+}
+
+variable "access_keys" {
+  description = "Who may use the app, as user:key pairs, like vipul:k1,demo:k2."
+  type        = string
+  sensitive   = true
+}
+
+variable "daily_uploads" {
+  description = "New receipts one person may send per day."
+  type        = number
+  default     = 20
+}
+
+variable "daily_uploads_total" {
+  description = "New receipts everyone together may send per day: a ceiling on the Claude bill."
+  type        = number
+  default     = 20
+}
+
+variable "alert_email" {
+  description = "Where Azure emails the web app's budget alerts."
+  type        = string
+}
+
+variable "monthly_budget" {
+  description = "Monthly spend on the web app's resource group, in your billing currency, that the alert watches."
+  type        = number
+  default     = 500
+}
+
+variable "budget_start" {
+  description = "First day of the first budget month, in RFC 3339 (must be the 1st of a month)."
+  type        = string
+  default     = "2027-01-01T00:00:00Z"
+}
