@@ -169,6 +169,22 @@ def test_real_pdf_png_and_webp_files_are_read(api, reader, name, start):
     assert send(api, content=start + b"rest", name=name, real=False).status_code == 201
 
 
+def test_a_limit_for_all_users_together_caps_the_ai_bill(settings, reader):
+    capped = Settings(
+        data_dir=settings.data_dir,
+        access_keys=settings.access_keys,
+        daily_uploads=3,
+        daily_uploads_total=2,
+    )
+    api = TestClient(create_app(capped, make_client=lambda: object(), read=reader))
+    reader.answers += [receipt(date="2026-12-01"), receipt(date="2026-12-02")]
+    assert send(api, content=b"mine").status_code == 201
+    assert send(api, content=b"theirs", key=DEMO).status_code == 201
+    response = send(api, content=b"one-more")
+    assert response.status_code == 429
+    assert reader.calls == 2
+
+
 def test_the_daily_limit_stops_new_uploads(api, reader):
     for number in range(3):
         reader.answers.append(receipt(date=f"2026-12-0{number + 1}"))

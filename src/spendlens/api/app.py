@@ -129,6 +129,11 @@ def create_app(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     f"{settings.daily_uploads} receipts a day is the limit; try tomorrow",
                 )
+            if uploads_today_all(settings.uploads_dir) >= settings.daily_uploads_total:
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    "SpendLens has read all the receipts it can today; try tomorrow",
+                )
             save(path, data)
 
         try:
@@ -201,6 +206,13 @@ def uploads_today(folder: Path) -> int:
         for path in folder.iterdir()
         if datetime.fromtimestamp(path.stat().st_mtime, INDIA).date() == today
     )
+
+
+def uploads_today_all(uploads_dir: Path) -> int:
+    """How many receipt files all users together saved today, India time."""
+    if not uploads_dir.exists():
+        return 0
+    return sum(uploads_today(folder) for folder in uploads_dir.iterdir() if folder.is_dir())
 
 
 def save(path: Path, data: bytes) -> None:

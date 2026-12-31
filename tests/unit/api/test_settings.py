@@ -29,6 +29,7 @@ def test_settings_come_from_the_environment(monkeypatch, tmp_path):
     assert settings.access_keys == {"abcdefghijklmnop": "vipul"}
     assert settings.daily_uploads == 5
     assert settings.docs is False
+    assert settings.daily_uploads_total == 60
 
 
 def test_the_api_docs_turn_on_only_with_true(monkeypatch):
