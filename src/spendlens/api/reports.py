@@ -5,6 +5,8 @@ few hundred receipts at most, so the API adds them up in plain Python instead, a
 receipt shows in the totals the moment it lands.
 """
 
+import csv
+import io
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
@@ -14,6 +16,7 @@ from spendlens.extract.land import SOURCE
 
 ZERO = Decimal("0.00")
 AMOUNTS = ("items", "fees", "taxes", "discounts", "total")
+CSV_COLUMNS = ("Date", "Merchant", "Kind", "Items", "Fees", "Taxes", "Discount", "Total")
 
 
 def user_orders(
@@ -73,6 +76,32 @@ def spend_by_kind(orders: list[PurchaseOrder]) -> list[dict]:
         }
         for month, kind in newest_and_biggest
     ]
+
+
+def _cell(text: str) -> str:
+    """A merchant name that starts like a formula is shown as text in Excel and Sheets."""
+    return f"'{text}" if text[:1] in ("=", "+", "-", "@") else text
+
+
+def receipts_csv(orders: list[PurchaseOrder]) -> str:
+    """One row per receipt, newest first, for Excel or Google Sheets."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(CSV_COLUMNS)
+    for order in orders:
+        writer.writerow(
+            [
+                order.order_date.isoformat(),
+                _cell(order.merchant),
+                str(order.channel),
+                order.item_total,
+                order.fees_total,
+                order.taxes,
+                order.discount,
+                order.total,
+            ]
+        )
+    return out.getvalue()
 
 
 def summary(order: PurchaseOrder) -> dict:
