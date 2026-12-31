@@ -348,7 +348,7 @@ def test_receipts_download_as_csv(api, reader):
     assert response.headers["content-type"].startswith("text/csv")
     assert "attachment" in response.headers["content-disposition"]
     rows = response.text.splitlines()
-    assert rows[0] == "date,merchant,kind,items,fees,taxes,discount,total"
+    assert rows[0] == "Date,Merchant,Kind,Items,Fees,Taxes,Discount,Total"
     assert rows[1] == "2026-12-05,Green Basket Stores,store,345.00,0.00,0.00,15.50,330.00"
     assert rows[2].startswith("2026-11-20,'=HYPERLINK(evil),")  # shown as text, never run
 
