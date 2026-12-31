@@ -8,7 +8,8 @@
   GET  /                the web app: a phone-friendly page that uses the routes above
 
 Every request but /health needs "Authorization: Bearer <access key>"; the key says whose
-receipts these are. Run it with `spendlens serve`.
+receipts these are. The API's own pages at /docs are off unless SPENDLENS_DOCS=true. Run it
+with `spendlens serve`.
 """
 
 import mimetypes
@@ -54,7 +55,8 @@ def create_app(
 ) -> FastAPI:
     """The app. Tests pass their own settings and a fake reader; production reads the env."""
     settings = settings or Settings.from_env()
-    app = FastAPI(title="SpendLens", version=__version__)
+    docs = {} if settings.docs else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(title="SpendLens", version=__version__, **docs)
     app.state.settings = settings
     app.state.client = None
 

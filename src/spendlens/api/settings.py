@@ -4,6 +4,7 @@ SPENDLENS_DATA_DIR      where uploads and landed receipts are kept (default data
 SPENDLENS_ACCESS_KEYS   who may use the API, as user:key pairs, like "vipul:k1,demo:k2"
 SPENDLENS_DAILY_UPLOADS how many new receipts one user may send per day (default 20)
 SPENDLENS_MODEL         the AI model that reads receipts
+SPENDLENS_DOCS          "true" shows the API's own pages at /docs; off unless set
 
 Each upload is a paid AI call, so the API never runs open to everyone: every request
 needs one of the access keys. Keys live in Key Vault or a local .env file, never in Git.
@@ -25,6 +26,9 @@ class Settings:
     access_keys: dict[str, str] = field(default_factory=dict)
     daily_uploads: int = 20
     model: str = MODEL
+    # The /docs pages list every route and keep a pasted key in the browser, so a public
+    # server leaves them off. Turn them on for local testing.
+    docs: bool = False
 
     @property
     def uploads_dir(self) -> Path:
@@ -45,6 +49,7 @@ class Settings:
             access_keys=parse_access_keys(os.getenv("SPENDLENS_ACCESS_KEYS", "")),
             daily_uploads=int(os.getenv("SPENDLENS_DAILY_UPLOADS", "20")),
             model=os.getenv("SPENDLENS_MODEL", MODEL),
+            docs=os.getenv("SPENDLENS_DOCS", "").strip().lower() == "true",
         )
 
 
