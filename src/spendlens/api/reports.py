@@ -16,7 +16,7 @@ from spendlens.extract.land import SOURCE
 
 ZERO = Decimal("0.00")
 AMOUNTS = ("items", "fees", "taxes", "discounts", "total")
-CSV_COLUMNS = ("date", "merchant", "kind", "items", "fees", "taxes", "discount", "total")
+CSV_COLUMNS = ("Date", "Merchant", "Kind", "Items", "Fees", "Taxes", "Discount", "Total")
 
 
 def user_orders(
