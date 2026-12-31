@@ -12,7 +12,7 @@ from spendlens.api.settings import Settings  # noqa: E402
 
 @pytest.fixture
 def web(tmp_path):
-    settings = Settings(data_dir=tmp_path, access_keys={"vipul-key-0123456789": "vipul"})
+    settings = Settings(data_dir=tmp_path, access_keys={"vipul-key-0123456789": "vipul"}, docs=True)
     return TestClient(create_app(settings, make_client=lambda: object()))
 
 
@@ -45,10 +45,24 @@ def test_the_page_may_only_load_its_own_files(web):
     assert headers["x-content-type-options"] == "nosniff"
 
 
+def test_the_page_asks_browsers_to_stay_on_https(web):
+    headers = web.get("/").headers
+    assert headers["strict-transport-security"] == "max-age=31536000"
+    assert "geolocation=()" in headers["permissions-policy"]
+    assert headers["cross-origin-opener-policy"] == "same-origin"
+
+
 def test_the_api_docs_keep_working(web):
     response = web.get("/docs")
     assert response.status_code == 200
     assert "content-security-policy" not in response.headers
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_the_api_docs_are_off_unless_asked_for(tmp_path, path):
+    settings = Settings(data_dir=tmp_path, access_keys={"vipul-key-0123456789": "vipul"})
+    web = TestClient(create_app(settings, make_client=lambda: object()))
+    assert web.get(path).status_code == 404
 
 
 def test_the_api_routes_still_come_first(web):

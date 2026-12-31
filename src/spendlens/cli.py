@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     receipts.add_argument("--user", default="me", help="whose purchases these are")
     receipts.add_argument("--landing", type=Path, default=Path("data/landing"))
     receipts.add_argument("--quarantine", type=Path, default=Path("data/quarantine"))
-    receipts.add_argument("--model", default=os.getenv("SPENDLENS_MODEL", "claude-opus-5-6"))
+    receipts.add_argument("--model", default=os.getenv("SPENDLENS_MODEL", "claude-sonnet-5-6"))
     receipts.add_argument(
         "--sample", action="store_true", help="only write a made-up receipt to try, no AI call"
     )
@@ -76,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     measure.add_argument("--dataset", choices=("sroie", "cord"), default="sroie")
     measure.add_argument("--limit", type=int, default=25)
     measure.add_argument("--folder", type=Path, default=Path("data/eval"))
-    measure.add_argument("--model", default=os.getenv("SPENDLENS_MODEL", "claude-opus-5-6"))
+    measure.add_argument("--model", default=os.getenv("SPENDLENS_MODEL", "claude-sonnet-5-6"))
 
     pipeline = subcommands.add_parser(
         "pipeline", help="Build bronze, silver and gold Delta tables from landed events."

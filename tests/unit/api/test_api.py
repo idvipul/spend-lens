@@ -84,11 +84,16 @@ def api(settings, reader):
     return TestClient(app)
 
 
-def send(api, content=b"photo-1", key=VIPUL, name="receipt.jpg"):
+JPEG = b"\xff\xd8\xff"  # how every jpg file starts
+
+
+def send(api, content=b"photo-1", key=VIPUL, name="receipt.jpg", real=True):
+    """Upload a file. Its bytes start like a real jpg unless real is False."""
+    data = JPEG + content if content and real else content
     return api.post(
         "/receipts",
         headers={"Authorization": f"Bearer {key}"},
-        files={"file": (name, content, "image/jpeg")},
+        files={"file": (name, data, "image/jpeg")},
     )
 
 
@@ -143,6 +148,41 @@ def test_wrong_file_types_and_empty_files_are_refused(api, reader):
     assert send(api, name="notes.txt").status_code == 415
     assert send(api, content=b"").status_code == 400
     assert reader.calls == 0
+
+
+def test_a_file_that_is_not_what_its_name_says_is_refused(api, reader):
+    response = send(api, content=b"<html>not a photo</html>", real=False)
+    assert response.status_code == 415
+    assert reader.calls == 0  # turned away before any AI call
+
+
+@pytest.mark.parametrize(
+    ("name", "start"),
+    [
+        ("bill.pdf", b"%PDF-1.7"),
+        ("bill.png", b"\x89PNG\r\n\x1a\n"),
+        ("bill.webp", b"RIFF\x10\x00\x00\x00WEBPVP8 "),
+    ],
+)
+def test_real_pdf_png_and_webp_files_are_read(api, reader, name, start):
+    reader.answers.append(receipt())
+    assert send(api, content=start + b"rest", name=name, real=False).status_code == 201
+
+
+def test_a_limit_for_all_users_together_caps_the_ai_bill(settings, reader):
+    capped = Settings(
+        data_dir=settings.data_dir,
+        access_keys=settings.access_keys,
+        daily_uploads=3,
+        daily_uploads_total=2,
+    )
+    api = TestClient(create_app(capped, make_client=lambda: object(), read=reader))
+    reader.answers += [receipt(date="2026-12-01"), receipt(date="2026-12-02")]
+    assert send(api, content=b"mine").status_code == 201
+    assert send(api, content=b"theirs", key=DEMO).status_code == 201
+    response = send(api, content=b"one-more")
+    assert response.status_code == 429
+    assert reader.calls == 2
 
 
 def test_the_daily_limit_stops_new_uploads(api, reader):

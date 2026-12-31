@@ -27,7 +27,7 @@ class FakeClaude:
             "id": "msg_1",
             "type": "message",
             "role": "assistant",
-            "model": "claude-opus-5-6",
+            "model": "claude-sonnet-5-6",
             "content": [{"type": "text", "text": text}],
             "stop_reason": stop_reason,
             "stop_sequence": None,

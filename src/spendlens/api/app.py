@@ -8,7 +8,8 @@
   GET  /                the web app: a phone-friendly page that uses the routes above
 
 Every request but /health needs "Authorization: Bearer <access key>"; the key says whose
-receipts these are. Run it with `spendlens serve`.
+receipts these are. The API's own pages at /docs are off unless SPENDLENS_DOCS=true. Run it
+with `spendlens serve`.
 """
 
 import mimetypes
@@ -43,6 +44,20 @@ SECURITY_HEADERS = {
     ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    # Once a browser has seen the site over https, it never uses plain http for it again.
+    "Strict-Transport-Security": "max-age=31536000",
+    # The page needs none of these, so no script on it can ask for them.
+    "Permissions-Policy": "microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+
+# How each kind of file starts. A file whose bytes don't match its name is turned away
+# before it costs an AI call.
+SIGNATURES = {
+    ".jpg": b"\xff\xd8\xff",
+    ".jpeg": b"\xff\xd8\xff",
+    ".png": b"\x89PNG\r\n\x1a\n",
+    ".pdf": b"%PDF-",
 }
 
 
@@ -54,7 +69,8 @@ def create_app(
 ) -> FastAPI:
     """The app. Tests pass their own settings and a fake reader; production reads the env."""
     settings = settings or Settings.from_env()
-    app = FastAPI(title="SpendLens", version=__version__)
+    docs = {} if settings.docs else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(title="SpendLens", version=__version__, **docs)
     app.state.settings = settings
     app.state.client = None
 
@@ -100,6 +116,10 @@ def create_app(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "the file is empty")
         if len(data) > MAX_BYTES:
             raise HTTPException(413, f"the file is over {MAX_BYTES / 1e6:.1f} MB")
+        if not looks_like(data, suffix):
+            raise HTTPException(
+                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, f"this file isn't a real {suffix} file"
+            )
 
         folder = settings.uploads_dir / user
         path = folder / f"{receipt_id_for(data, user)}{suffix}"
@@ -108,6 +128,11 @@ def create_app(
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     f"{settings.daily_uploads} receipts a day is the limit; try tomorrow",
+                )
+            if uploads_today_all(settings.uploads_dir) >= settings.daily_uploads_total:
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    "SpendLens has read all the receipts it can today; try tomorrow",
                 )
             save(path, data)
 
@@ -164,6 +189,13 @@ def create_app(
     return app
 
 
+def looks_like(data: bytes, suffix: str) -> bool:
+    """Do the file's first bytes match its name? A webp starts RIFF, then 4 bytes, then WEBP."""
+    if suffix == ".webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return data.startswith(SIGNATURES[suffix])
+
+
 def uploads_today(folder: Path) -> int:
     """How many receipt files this user saved today, India time."""
     if not folder.exists():
@@ -174,6 +206,13 @@ def uploads_today(folder: Path) -> int:
         for path in folder.iterdir()
         if datetime.fromtimestamp(path.stat().st_mtime, INDIA).date() == today
     )
+
+
+def uploads_today_all(uploads_dir: Path) -> int:
+    """How many receipt files all users together saved today, India time."""
+    if not uploads_dir.exists():
+        return 0
+    return sum(uploads_today(folder) for folder in uploads_dir.iterdir() if folder.is_dir())
 
 
 def save(path: Path, data: bytes) -> None:

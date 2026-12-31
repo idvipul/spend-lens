@@ -17,7 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from spendlens.contracts import Channel, FeeType
 
-MODEL = "claude-opus-5-6"
+# Claude Sonnet 5.6 costs half of Opus 5.6 per token. Copying printed fields needs no more,
+# and the code checks every sum, so a misread total is still caught.
+MODEL = "claude-sonnet-5-6"
 EFFORT = "medium"
 MAX_TOKENS = 16_000
 MEDIA_TYPES = {
