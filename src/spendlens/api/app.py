@@ -46,6 +46,15 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
 }
 
+# How each kind of file starts. A file whose bytes don't match its name is turned away
+# before it costs an AI call.
+SIGNATURES = {
+    ".jpg": b"\xff\xd8\xff",
+    ".jpeg": b"\xff\xd8\xff",
+    ".png": b"\x89PNG\r\n\x1a\n",
+    ".pdf": b"%PDF-",
+}
+
 
 def create_app(
     settings: Settings | None = None,
@@ -102,6 +111,10 @@ def create_app(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "the file is empty")
         if len(data) > MAX_BYTES:
             raise HTTPException(413, f"the file is over {MAX_BYTES / 1e6:.1f} MB")
+        if not looks_like(data, suffix):
+            raise HTTPException(
+                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, f"this file isn't a real {suffix} file"
+            )
 
         folder = settings.uploads_dir / user
         path = folder / f"{receipt_id_for(data, user)}{suffix}"
@@ -164,6 +177,13 @@ def create_app(
     app.mount("/", StaticFiles(directory=STATIC, html=True), name="web")
 
     return app
+
+
+def looks_like(data: bytes, suffix: str) -> bool:
+    """Do the file's first bytes match its name? A webp starts RIFF, then 4 bytes, then WEBP."""
+    if suffix == ".webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return data.startswith(SIGNATURES[suffix])
 
 
 def uploads_today(folder: Path) -> int:
