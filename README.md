@@ -176,19 +176,19 @@ Contains information from Open Food Facts, which is made available under the [Op
 
 | Area | Tools |
 |---|---|
-| Cloud | Azure: ADLS Gen2, Azure Databricks, Event Hubs, Key Vault |
+| Cloud | Azure: ADLS Gen2, Azure Databricks, Event Hubs, Key Vault, Container Apps |
 | Processing | PySpark, Auto Loader, Structured Streaming, Delta Lake |
 | Governance | Unity Catalog: catalogs, volumes, lineage, access control |
 | Quality | Data quality checks, quarantine tables, sums checked by code |
 | AI | Claude reads receipts into typed fields (Pydantic), accuracy measured on public labelled receipts |
-| Delivery | Docker, Databricks Asset Bundles, Terraform, GitHub Actions |
+| Delivery | Docker, GitHub Container Registry, Databricks Asset Bundles, Terraform, GitHub Actions |
 
 ## Privacy by design
 
 - SpendLens works from orders, bills and receipts you share. It does not read bank accounts, UPI apps or SMS; any future bank or UPI link would be opt-in and through a regulated channel.
 - Removing one-time passwords, card-like numbers, UPI ids and phone numbers in code, before data reaches silver, is planned.
 - Receipt files you choose to read are sent to the Claude API, and nothing else is. The model is told to leave out names, phone numbers, addresses, UPI ids and card numbers.
-- Secrets live in Azure Key Vault, never in code or Git.
+- Secrets live in Azure Key Vault or as Azure Container Apps secrets, never in code or Git.
 - Reports will show a coverage figure, so nobody mistakes them for a full bank statement.
 
 ## Getting started
@@ -210,6 +210,10 @@ make test
 
 On an iPhone, open the page in Safari and choose **Share > Add to Home Screen** to use it like an app. The API itself is described at http://127.0.0.1:8000/docs once `SPENDLENS_DOCS=true` is in `.env`.
 
+### The app on the web
+
+The web app runs on Azure Container Apps in Central India, at an https address with Azure's own certificate; a plain http visit is sent on to https. It starts when someone opens it and stops when nobody does, so it costs close to nothing while idle, and the first visit after a quiet spell takes a few seconds. Receipts and photos are kept on an Azure Files share, the Claude key and access keys reach the app as secrets, and a daily cap on new receipts keeps the Claude bill in check. Its Terraform lives in `infra/web`, apart from the data platform's, so either can be removed without touching the other.
+
 ## Status
 
-Phases 1 and 2 run end to end: synthetic orders and market prices through batch and streaming pipelines on Azure Databricks, data quality checks, and receipts read by AI and checked before they count. Phase 3 has started with the upload API and the web app.
+Phases 1 and 2 run end to end: synthetic orders and market prices through batch and streaming pipelines on Azure Databricks, data quality checks, and receipts read by AI and checked before they count. Phase 3 has the upload API and the web app, which runs on Azure Container Apps.
