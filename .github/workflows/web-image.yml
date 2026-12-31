@@ -1,0 +1,43 @@
+name: Web image
+
+# Builds the app's container image and pushes it to GitHub's registry (ghcr.io), tagged
+# with the short commit id. Azure runs whichever tag infra/web is given (make web-apply).
+# No Azure sign-in happens here, and the image holds no secrets: those are given to the
+# app by Azure when it starts.
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "pyproject.toml", "Dockerfile", ".github/workflows/web-image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write # lets GITHUB_TOKEN push to ghcr.io/idvipul/spend-lens
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Short commit id
+        id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/idvipul/spend-lens:${{ steps.tag.outputs.tag }}
+            ghcr.io/idvipul/spend-lens:latest
+
+      - name: Summary
+        run: echo "### Image ghcr.io/idvipul/spend-lens:${{ steps.tag.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
