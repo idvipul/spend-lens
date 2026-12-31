@@ -29,6 +29,7 @@ def user_orders(
             if order.order_id in kinds:
                 order = order.model_copy(update={"channel": Channel(kinds[order.order_id])})
             orders.append(order)
+    return sorted(orders, key=lambda order: (order.order_date, order.order_id), reverse=True)
 
 
 def monthly_spend(orders: list[PurchaseOrder]) -> list[dict]:
