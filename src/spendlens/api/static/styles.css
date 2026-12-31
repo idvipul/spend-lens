@@ -172,3 +172,9 @@ select {
 .danger {
   background: var(--error);
 }
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}

@@ -124,6 +124,52 @@ async function deleteReceipt(receipt) {
   }
 }
 
+function monthName(month) {
+  return new Date(`${month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long" });
+}
+
+// "December so far: ₹2,689.00 less than November", when the two newest months are back to back.
+function renderCompare(months) {
+  message("compare");
+  if (months.length < 2) return;
+  const [latest, before] = months;
+  const [year, month] = latest.month.split("-").map(Number);
+  const previous = new Date(year, month - 2, 1);
+  const expected = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}`;
+  if (before.month !== expected) return;
+  const now = new Date();
+  const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const difference = Number(latest.total) - Number(before.total);
+  const word = difference >= 0 ? "more" : "less";
+  const label = `${monthName(latest.month)}${latest.month === current ? " so far" : ""}`;
+  message("compare", `${label}: ${money(Math.abs(difference))} ${word} than ${monthName(before.month)}`);
+}
+
+// The CSV needs the access key, so it is fetched like any other call and then saved.
+async function downloadCsv() {
+  message("receipt-error");
+  try {
+    const response = await fetch("/receipts.csv", {
+      headers: { Authorization: `Bearer ${localStorage.getItem(KEY)}` },
+    });
+    if (response.status === 401) {
+      signOut("That access key didn't work. Check it and try again.");
+      return;
+    }
+    if (!response.ok) throw new Error(`Something went wrong (${response.status}).`);
+    const url = URL.createObjectURL(await response.blob());
+    const link = element("a");
+    link.href = url;
+    link.download = "spendlens-receipts.csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    message("receipt-error", error.message);
+  }
+}
+
 function renderUsage(usage) {
   message("usage", `${usage.left} of ${usage.limit} uploads left today`);
 }
@@ -182,6 +228,7 @@ async function refresh() {
     api("/usage"),
   ]);
   renderMonths(months.months, kinds.kinds);
+  renderCompare(months.months);
   renderReceipts(receipts.receipts);
   renderUsage(usage);
 }
@@ -230,6 +277,7 @@ $("key-form").addEventListener("submit", (event) => {
   signIn();
 });
 $("sign-out").addEventListener("click", () => signOut());
+$("download").addEventListener("click", downloadCsv);
 $("file").addEventListener("change", () => {
   if ($("file").files.length) upload($("file").files[0]);
 });
