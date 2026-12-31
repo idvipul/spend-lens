@@ -3,6 +3,7 @@
   GET  /health          is the API up (no key needed)
   POST /receipts        send one receipt photo or PDF, get the checked receipt back
   GET  /receipts        your receipts, newest first
+  GET  /usage           how many receipts you can still send today
   GET  /spend/monthly   what you spent each month
   GET  /spend/by-kind   each month split by kind of spend: grocery apps, bills, shops, ...
   GET  /                the web app: a phone-friendly page that uses the routes above
@@ -16,7 +17,6 @@ import mimetypes
 import secrets
 import tempfile
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -27,7 +27,8 @@ from fastapi.staticfiles import StaticFiles
 from spendlens import __version__
 from spendlens.api.reports import monthly_spend, spend_by_kind, summary, user_orders
 from spendlens.api.settings import Settings
-from spendlens.extract.land import INDIA, land_one, receipt_id_for
+from spendlens.api.usage import reads_today, record_read
+from spendlens.extract.land import land_one, landed_path, receipt_id_for
 from spendlens.extract.receipt import MAX_BYTES, MEDIA_TYPES, read_receipt
 
 bearer = HTTPBearer(auto_error=False)
@@ -121,19 +122,23 @@ def create_app(
                 status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, f"this file isn't a real {suffix} file"
             )
 
-        folder = settings.uploads_dir / user
-        path = folder / f"{receipt_id_for(data, user)}{suffix}"
-        if not path.exists():
-            if uploads_today(folder) >= settings.daily_uploads:
+        receipt_id = receipt_id_for(data, user)
+        path = settings.uploads_dir / user / f"{receipt_id}{suffix}"
+        # A receipt already saved costs nothing. Anything else is a paid read, so it counts
+        # against today's limits, also when the same file was refused before.
+        if not landed_path(settings.landing_dir, receipt_id).exists():
+            if reads_today(settings.usage_dir, user) >= settings.daily_uploads:
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     f"{settings.daily_uploads} receipts a day is the limit; try tomorrow",
                 )
-            if uploads_today_all(settings.uploads_dir) >= settings.daily_uploads_total:
+            if reads_today(settings.usage_dir) >= settings.daily_uploads_total:
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     "SpendLens has read all the receipts it can today; try tomorrow",
                 )
+            record_read(settings.usage_dir, user)
+        if not path.exists():
             save(path, data)
 
         try:
@@ -162,6 +167,15 @@ def create_app(
         if outcome.status == "skipped":
             response.status_code = status.HTTP_200_OK  # seen before: nothing new was saved
         return body
+
+    @app.get("/usage")
+    def usage(user: User) -> dict:
+        used = reads_today(settings.usage_dir, user)
+        return {
+            "used": used,
+            "limit": settings.daily_uploads,
+            "left": max(0, settings.daily_uploads - used),
+        }
 
     @app.get("/receipts")
     def list_receipts(user: User) -> dict:
@@ -194,25 +208,6 @@ def looks_like(data: bytes, suffix: str) -> bool:
     if suffix == ".webp":
         return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
     return data.startswith(SIGNATURES[suffix])
-
-
-def uploads_today(folder: Path) -> int:
-    """How many receipt files this user saved today, India time."""
-    if not folder.exists():
-        return 0
-    today = datetime.now(INDIA).date()
-    return sum(
-        1
-        for path in folder.iterdir()
-        if datetime.fromtimestamp(path.stat().st_mtime, INDIA).date() == today
-    )
-
-
-def uploads_today_all(uploads_dir: Path) -> int:
-    """How many receipt files all users together saved today, India time."""
-    if not uploads_dir.exists():
-        return 0
-    return sum(uploads_today(folder) for folder in uploads_dir.iterdir() if folder.is_dir())
 
 
 def save(path: Path, data: bytes) -> None:

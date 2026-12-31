@@ -45,6 +45,10 @@ class Settings:
     def quarantine_dir(self) -> Path:
         return self.data_dir / "quarantine"
 
+    @property
+    def usage_dir(self) -> Path:
+        return self.data_dir / "usage"
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(

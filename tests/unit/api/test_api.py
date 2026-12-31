@@ -139,6 +139,22 @@ def test_a_receipt_that_does_not_add_up_is_refused(api, reader, settings):
     assert not (settings.landing_dir / "receipts").exists()
 
 
+def test_a_refused_receipt_still_counts_when_sent_again(api, reader):
+    reader.answers += [receipt(total="999.00") for _ in range(3)]
+    for _ in range(3):
+        assert send(api).status_code == 422
+    assert send(api).status_code == 429  # 3 paid reads today, so the limit is reached
+    assert reader.calls == 3
+
+
+def test_usage_says_how_many_reads_are_left_today(api, reader):
+    reader.answers.append(receipt())
+    send(api)
+    send(api)  # the same file again is free
+    usage = api.get("/usage", headers={"Authorization": f"Bearer {VIPUL}"}).json()
+    assert usage == {"used": 1, "limit": 3, "left": 2}
+
+
 def test_an_unreadable_file_is_refused(api, reader):
     reader.answers.append(UnreadableReceipt("no usable answer from the model: refusal"))
     assert send(api).status_code == 422
