@@ -149,3 +149,26 @@ th.amount {
 .clickable {
   cursor: pointer;
 }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+select {
+  font-size: 1rem;
+  padding: 0.5rem;
+  margin-left: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+}
+
+.danger {
+  background: var(--error);
+}
