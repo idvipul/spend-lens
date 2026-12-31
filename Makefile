@@ -105,6 +105,29 @@ tf-apply:  ## Create or change the Azure resources exactly as the last tf-plan s
 tf-destroy:  ## Delete every Azure resource Terraform created (asks first)
 	$(TF) destroy
 
+
+# The public web app (infra/web): its own Terraform and state, apart from the data platform.
+# TAG is the image to run: by default this commit's short id, which the Web image workflow
+# builds when the commit is on main. az login first.
+.PHONY: web-init web-plan web-apply web-url web-destroy
+TFW := terraform -chdir=infra/web
+TAG ?= $(shell git rev-parse --short=7 HEAD)
+
+web-init:  ## Download the providers and connect to the web app's state in Azure
+	$(TFW) init -backend-config=backend.hcl
+
+web-plan:  ## Show what would change for the web app, running image TAG
+	$(TFW) plan -var image_tag=$(TAG) -out=tfplan
+
+web-apply:  ## Create or update the web app exactly as the last web-plan showed
+	$(TFW) apply tfplan
+
+web-url:  ## Print the web app's public address
+	@$(TFW) output -raw url; echo
+
+web-destroy:  ## Delete the web app, its storage and every receipt in it (asks first)
+	$(TFW) destroy -var image_tag=$(TAG)
+
 # Azure and Databricks. Each value below is read from Terraform's outputs, so run
 # make tf-apply first, and az login before any of these.
 TF_OUT = $(TF) output -raw
