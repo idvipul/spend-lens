@@ -44,6 +44,11 @@ SECURITY_HEADERS = {
     ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    # Once a browser has seen the site over https, it never uses plain http for it again.
+    "Strict-Transport-Security": "max-age=31536000",
+    # The page needs none of these, so no script on it can ask for them.
+    "Permissions-Policy": "microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
 }
 
 # How each kind of file starts. A file whose bytes don't match its name is turned away

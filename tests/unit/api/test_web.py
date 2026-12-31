@@ -45,6 +45,13 @@ def test_the_page_may_only_load_its_own_files(web):
     assert headers["x-content-type-options"] == "nosniff"
 
 
+def test_the_page_asks_browsers_to_stay_on_https(web):
+    headers = web.get("/").headers
+    assert headers["strict-transport-security"] == "max-age=31536000"
+    assert "geolocation=()" in headers["permissions-policy"]
+    assert headers["cross-origin-opener-policy"] == "same-origin"
+
+
 def test_the_api_docs_keep_working(web):
     response = web.get("/docs")
     assert response.status_code == 200
