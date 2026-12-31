@@ -78,6 +78,15 @@ jobs:
         run: docker build -t spendlens:ci .
       - name: Run image
         run: docker run --rm spendlens:ci info
+      - name: The web app starts in the image
+        run: |
+          docker run -d --name web -p 8000:8000 -e SPENDLENS_HOST=0.0.0.0 spendlens:ci serve
+          for attempt in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:8000/health && exit 0
+            sleep 1
+          done
+          docker logs web
+          exit 1
 
   secret-scan:
     runs-on: ubuntu-latest
