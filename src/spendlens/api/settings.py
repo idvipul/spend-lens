@@ -49,6 +49,10 @@ class Settings:
     def usage_dir(self) -> Path:
         return self.data_dir / "usage"
 
+    @property
+    def edits_dir(self) -> Path:
+        return self.data_dir / "edits"
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(

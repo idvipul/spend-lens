@@ -275,3 +275,63 @@ def test_an_ai_outage_asks_to_try_again(api, reader):
     request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
     reader.answers.append(anthropic.APIConnectionError(request=request))
     assert send(api).status_code == 502
+
+
+def auth(key=VIPUL):
+    return {"Authorization": f"Bearer {key}"}
+
+
+def test_a_receipt_can_be_moved_to_another_kind(api, reader):
+    reader.answers.append(receipt(merchant="Spice Route Kitchen"))
+    receipt_id = send(api).json()["receipt"]["receipt_id"]
+
+    response = api.patch(f"/receipts/{receipt_id}", headers=auth(), json={"kind": "restaurant"})
+    assert response.status_code == 200
+    assert response.json()["receipt"]["channel"] == "restaurant"
+    kinds = api.get("/spend/by-kind", headers=auth()).json()["kinds"]
+    assert [kind["kind"] for kind in kinds] == ["restaurant"]
+    assert reader.calls == 1  # no second read
+
+
+def test_an_unknown_kind_is_refused(api, reader):
+    reader.answers.append(receipt())
+    receipt_id = send(api).json()["receipt"]["receipt_id"]
+    response = api.patch(f"/receipts/{receipt_id}", headers=auth(), json={"kind": "holiday"})
+    assert response.status_code == 422
+
+
+def test_a_deleted_receipt_is_gone_with_its_photo(api, reader, settings):
+    reader.answers.append(receipt())
+    receipt_id = send(api).json()["receipt"]["receipt_id"]
+    api.patch(f"/receipts/{receipt_id}", headers=auth(), json={"kind": "other"})
+
+    assert api.delete(f"/receipts/{receipt_id}", headers=auth()).status_code == 204
+    assert api.get("/receipts", headers=auth()).json() == {"receipts": []}
+    assert list((settings.uploads_dir / "vipul").iterdir()) == []
+    assert (settings.edits_dir / "vipul.json").read_text().count(receipt_id) == 0
+
+
+def test_a_delete_does_not_give_a_read_back(api, reader):
+    reader.answers += [receipt(date=f"2026-12-0{day}") for day in (1, 2, 3)]
+    for number in range(3):
+        receipt_id = send(api, content=f"photo-{number}".encode()).json()["receipt"]["receipt_id"]
+    api.delete(f"/receipts/{receipt_id}", headers=auth())
+    assert send(api, content=b"photo-new").status_code == 429
+
+
+def test_nobody_can_change_or_delete_someone_elses_receipt(api, reader):
+    reader.answers.append(receipt())
+    receipt_id = send(api).json()["receipt"]["receipt_id"]
+    other = auth(DEMO)
+    assert api.delete(f"/receipts/{receipt_id}", headers=other).status_code == 404
+    assert (
+        api.patch(f"/receipts/{receipt_id}", headers=other, json={"kind": "bill"}).status_code
+        == 404
+    )
+    assert len(api.get("/receipts", headers=auth()).json()["receipts"]) == 1
+
+
+@pytest.mark.parametrize("receipt_id", ["rcpt_123", "..%2F..%2Fsecret", "rcpt_" + "z" * 24])
+def test_a_receipt_id_that_is_not_one_is_refused(api, receipt_id):
+    # 404 from the check, or 405 when the path no longer matches the route at all
+    assert api.delete(f"/receipts/{receipt_id}", headers=auth()).status_code in (404, 405)
