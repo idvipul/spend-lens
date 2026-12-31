@@ -335,3 +335,23 @@ def test_nobody_can_change_or_delete_someone_elses_receipt(api, reader):
 def test_a_receipt_id_that_is_not_one_is_refused(api, receipt_id):
     # 404 from the check, or 405 when the path no longer matches the route at all
     assert api.delete(f"/receipts/{receipt_id}", headers=auth()).status_code in (404, 405)
+
+
+def test_receipts_download_as_csv(api, reader):
+    reader.answers.append(receipt(date="2026-12-05"))
+    reader.answers.append(receipt(date="2026-11-20", merchant="=HYPERLINK(evil)"))
+    send(api, content=b"one")
+    send(api, content=b"two")
+
+    response = api.get("/receipts.csv", headers=auth())
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert "attachment" in response.headers["content-disposition"]
+    rows = response.text.splitlines()
+    assert rows[0] == "date,merchant,kind,items,fees,taxes,discount,total"
+    assert rows[1] == "2026-12-05,Green Basket Stores,store,345.00,0.00,0.00,15.50,330.00"
+    assert rows[2].startswith("2026-11-20,'=HYPERLINK(evil),")  # shown as text, never run
+
+
+def test_the_csv_needs_a_key(api):
+    assert api.get("/receipts.csv").status_code == 401

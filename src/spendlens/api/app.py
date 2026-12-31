@@ -6,6 +6,7 @@
   PATCH  /receipts/{id} change a receipt's kind of spend, like {"kind": "restaurant"}
   DELETE /receipts/{id} delete a receipt, its photo and any change to it
   GET  /usage           how many receipts you can still send today
+  GET  /receipts.csv    your receipts as a CSV file, for Excel or Google Sheets
   GET  /spend/monthly   what you spent each month
   GET  /spend/by-kind   each month split by kind of spend: grocery apps, bills, shops, ...
   GET  /                the web app: a phone-friendly page that uses the routes above
@@ -30,7 +31,13 @@ from pydantic import BaseModel
 
 from spendlens import __version__
 from spendlens.api.edits import forget, load_kinds, set_kind
-from spendlens.api.reports import monthly_spend, spend_by_kind, summary, user_orders
+from spendlens.api.reports import (
+    monthly_spend,
+    receipts_csv,
+    spend_by_kind,
+    summary,
+    user_orders,
+)
 from spendlens.api.settings import Settings
 from spendlens.api.usage import reads_today, record_read
 from spendlens.contracts import Channel, EventEnvelope
@@ -209,6 +216,14 @@ def create_app(
     @app.get("/receipts")
     def list_receipts(user: User) -> dict:
         return {"receipts": [summary(order) for order in orders_of(user)]}
+
+    @app.get("/receipts.csv")
+    def download_receipts(user: User) -> Response:
+        return Response(
+            receipts_csv(orders_of(user)),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="spendlens-receipts.csv"'},
+        )
 
     @app.patch("/receipts/{receipt_id}")
     def change_kind(user: User, receipt_id: str, change: KindChange) -> dict:
