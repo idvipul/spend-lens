@@ -68,3 +68,8 @@ def test_the_api_docs_are_off_unless_asked_for(tmp_path, path):
 def test_the_api_routes_still_come_first(web):
     assert web.get("/health").json()["status"] == "ok"
     assert web.get("/spend/monthly").status_code == 401
+
+
+def test_browsers_check_for_a_new_page_after_an_update(web):
+    for path in ("/", "/app.js", "/styles.css"):
+        assert web.get(path).headers["cache-control"] == "no-cache"

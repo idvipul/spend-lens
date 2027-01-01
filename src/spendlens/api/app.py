@@ -358,6 +358,10 @@ def create_app(
         response = await call_next(request)
         if not request.url.path.startswith(("/docs", "/redoc")):
             response.headers.update(SECURITY_HEADERS)
+        # Browsers check with the server before reusing a saved copy, so after an update
+        # everyone gets the new page at once. An unchanged file costs only a short reply.
+        response.headers.setdefault("Cache-Control", "no-cache")
+
         return response
 
     # Last, so the routes above come first: everything else is a file of the web app.
