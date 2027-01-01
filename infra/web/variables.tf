@@ -64,3 +64,26 @@ variable "budget_start" {
   type        = string
   default     = "2027-01-01T00:00:00Z"
 }
+
+variable "allowed_emails" {
+  description = "Who may sign in, as email=user pairs, like me@gmail.com=vipul,friend@example.com."
+  type        = string
+  sensitive   = true
+}
+
+variable "session_secret" {
+  description = "Signs sign-in sessions: a long random value (python3 -c \"import secrets; print(secrets.token_urlsafe(32))\")."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(var.session_secret) >= 32
+    error_message = "Use at least 32 characters."
+  }
+}
+
+variable "google_client_id" {
+  description = "The Google Cloud OAuth client id for Sign in with Google; empty leaves the button off."
+  type        = string
+  default     = ""
+}
