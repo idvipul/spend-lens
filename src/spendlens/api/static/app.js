@@ -246,6 +246,7 @@ function renderSummary(months, budget) {
     $("stat-left").textContent = money(budget.left);
   }
   $("stat-left").className = budget.state || "";
+  show("stat-set", !budget.monthly);
   show("summary", true);
 }
 
@@ -494,14 +495,14 @@ $("key-form").addEventListener("submit", (event) => {
 });
 $("sign-out").addEventListener("click", () => signOut());
 $("download").addEventListener("click", downloadCsv);
-$("budget-edit").addEventListener("click", () => {
+// The budget form opens from its own link or from Set budget in the figures at the top.
+function openBudgetForm() {
   show("budget-form", true);
+  $("budget-form").scrollIntoView?.({ behavior: "smooth", block: "center" });
   $("budget-amount").focus();
-});
-$("budget-form").addEventListener("submit", saveBudget);
-$("budget-remove").addEventListener("click", removeBudget);
-$("file").addEventListener("change", () => {
-  if ($("file").files.length) upload($("file").files[0]);
+}
+$("budget-edit").addEventListener("click", openBudgetForm);
+$("stat-set").addEventListener("click", openBudgetForm);
 });
 
 showSignInOptions();
