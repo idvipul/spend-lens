@@ -310,6 +310,7 @@ async function upload(file) {
 
 function signOut(reason) {
   localStorage.removeItem(KEY);
+  document.body.classList.add("signed-out");
   show("app", false);
   show("sign-out", false);
   show("sign-in", true);
@@ -317,6 +318,7 @@ function signOut(reason) {
 }
 
 async function signIn() {
+  document.body.classList.remove("signed-out");
   show("sign-in", false);
   show("app", true);
   show("sign-out", true);
