@@ -85,6 +85,10 @@ class Settings:
     def signin_dir(self) -> Path:
         return self.data_dir / "signin"
 
+    @property
+    def budgets_dir(self) -> Path:
+        return self.data_dir / "budgets"
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
