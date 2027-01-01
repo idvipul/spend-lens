@@ -249,10 +249,11 @@ function renderSummary(months, budget) {
   show("summary", true);
 }
 
+// With no receipts the budget line above already says this month is at ₹0, so nothing shows here.
 function renderMonths(months, kinds) {
   const box = $("months");
   if (!months.length) {
-    box.replaceChildren(element("p", "No receipts yet.", "muted"));
+    box.replaceChildren();
     return;
   }
   const most = Math.max(...months.map((month) => Number(month.total)));
@@ -279,10 +280,12 @@ function renderMonths(months, kinds) {
   );
 }
 
+// Download CSV shows only once there is something to download.
 function renderReceipts(receipts) {
   const box = $("receipts");
+  show("download", receipts.length > 0);
   if (!receipts.length) {
-    box.replaceChildren(element("p", "No receipts yet.", "muted"));
+    box.replaceChildren(element("p", "No receipts yet. Add your first one with Take or choose a photo.", "muted"));
     return;
   }
   const table = document.createElement("table");
