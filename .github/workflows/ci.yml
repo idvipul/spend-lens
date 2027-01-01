@@ -30,6 +30,7 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
+          node --check src/spendlens/api/static/app.js
       - name: Cache Spark's Maven packages
         uses: actions/cache@v4
         with:
