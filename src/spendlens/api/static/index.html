@@ -43,7 +43,10 @@
           <h2>Sign in</h2>
           <p class="muted">
             SpendLens is invite-only for now.
-            <span id="ask-access" hidden>To ask for access, email <a id="access-contact"></a>.</span>
+            <span id="join-line" hidden>
+              Not on the list yet?
+              <button id="join-open" class="link inline" type="button">Ask to join</button>
+            </span>
           </p>
           <div id="google-button" class="google" hidden></div>
           <p id="or" class="or" hidden>or</p>
@@ -64,6 +67,19 @@
               <button type="submit">Sign in</button>
             </form>
             <button id="other-email" class="link" type="button">Use a different email</button>
+          </div>
+
+          <!-- Asking to join: the owner gets an email and adds them to the list. -->
+          <div id="join-step" hidden>
+            <p class="step">Ask to join SpendLens</p>
+            <p class="muted">The owner gets your request by email and lets you know once you're in.</p>
+            <form id="join-form">
+              <input id="join-name" type="text" autocomplete="name" maxlength="60" placeholder="Your name">
+              <input id="join-email" type="email" autocomplete="email" placeholder="Your email" required>
+              <button type="submit">Send request</button>
+            </form>
+            <p id="join-sent" class="sent" hidden></p>
+            <button id="join-back" class="link" type="button">Back to sign in</button>
           </div>
 
           <details id="key-box">
