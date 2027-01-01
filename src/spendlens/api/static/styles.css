@@ -89,6 +89,7 @@ form {
 
 input[type="password"],
 input[type="email"],
+input[type="number"],
 input[inputmode="numeric"] {
   flex: 1;
   font-size: 1rem;
@@ -221,4 +222,32 @@ summary {
   margin: 0.75rem 0 0;
   text-align: center;
   color: var(--muted);
+}
+
+.budget {
+  margin-bottom: 1rem;
+}
+
+.budget-track {
+  height: 0.6rem;
+  border-radius: 0.3rem;
+  background: var(--line);
+  overflow: hidden;
+}
+
+#budget-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+#budget-fill.near {
+  background: #d97706;
+}
+
+#budget-fill.over {
+  background: var(--error);
+}
+
+#budget-line.over {
+  color: var(--error);
 }
