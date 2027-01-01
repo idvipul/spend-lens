@@ -23,13 +23,16 @@
       <!-- Shown until someone signs in on this device. -->
       <section id="sign-in" class="card" hidden>
         <h2>Sign in</h2>
-        <p class="muted">SpendLens is open to invited people only. Ask its owner to add your email.</p>
+        <p class="muted">
+          SpendLens is invite-only for now.
+          <span id="ask-access" hidden>To ask for access, email <a id="access-contact"></a>.</span>
+        </p>
         <div id="google-button" class="google" hidden></div>
         <p id="or" class="or" hidden>or</p>
 
         <!-- Step 1: an email. Step 2, once a code is sent: the code. -->
         <div id="email-step" hidden>
-          <p class="step">Get a sign-in code by email</p>
+          <p class="step">Sign in with a code sent to your email</p>
           <form id="email-form">
             <input id="email" type="email" autocomplete="email" placeholder="Your email" required>
             <button type="submit">Send code</button>

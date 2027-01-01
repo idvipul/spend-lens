@@ -173,6 +173,10 @@ resource "azurerm_container_app" "web" {
         name  = "SPENDLENS_EMAIL_SENDER"
         value = local.email_sender
       }
+      env {
+        name  = "SPENDLENS_ACCESS_CONTACT"
+        value = var.access_contact
+      }
 
       volume_mounts {
         name = "data"

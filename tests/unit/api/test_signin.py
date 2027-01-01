@@ -44,6 +44,7 @@ def api(tmp_path, outbox):
         google_client_id="client-123.apps.googleusercontent.com",
         email_connection="fake",
         email_sender="DoNotReply@example.azurecomm.net",
+        access_contact="owner@example.com",
     )
     app = create_app(settings, make_client=lambda: object(), google=fake_google, send_email=outbox)
     return TestClient(app)
@@ -57,6 +58,7 @@ def test_the_page_learns_which_ways_to_sign_in(api):
     assert api.get("/auth/options").json() == {
         "google_client_id": "client-123.apps.googleusercontent.com",
         "email": True,
+        "access_contact": "owner@example.com",
     }
 
 
@@ -153,7 +155,8 @@ def test_access_keys_still_work(api):
 def test_without_a_session_secret_there_is_no_sign_in(tmp_path):
     settings = Settings(data_dir=tmp_path, access_keys={VIPUL: "vipul"})
     api = TestClient(create_app(settings, make_client=lambda: object()))
-    assert api.get("/auth/options").json() == {"google_client_id": "", "email": False}
+    options = api.get("/auth/options").json()
+    assert options == {"google_client_id": "", "email": False, "access_contact": ""}
     assert api.post("/auth/google", json={"credential": "good:me@gmail.com"}).status_code == 404
 
 

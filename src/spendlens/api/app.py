@@ -182,6 +182,7 @@ def create_app(
         return {
             "google_client_id": settings.google_client_id if on else "",
             "email": bool(on and settings.email_connection),
+            "access_contact": settings.access_contact if on else "",
         }
 
     @app.post("/auth/google")

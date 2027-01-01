@@ -307,17 +307,32 @@ function showGoogle(clientId) {
   script.async = true;
   script.onload = () => {
     google.accounts.id.initialize({ client_id: clientId, callback: onGoogle });
-    google.accounts.id.renderButton($("google-button"), { theme: "outline", size: "large" });
+    google.accounts.id.renderButton($("google-button"), {
+      theme: "outline",
+      size: "large",
+      shape: "pill",
+      text: "continue_with",
+      width: 280,
+    });
     show("google-button", true);
     show("or", !$("email-step").hidden);
   };
   document.head.append(script);
 }
 
+// Who to write to, to be added to the list: an email the owner chose, or nothing.
+function showAccessContact(contact) {
+  if (!contact || !contact.includes("@")) return;
+  $("access-contact").textContent = contact;
+  $("access-contact").href = `mailto:${contact}?subject=${encodeURIComponent("SpendLens access")}`;
+  show("ask-access", true);
+}
+
 async function showSignInOptions() {
   try {
     const options = await (await fetch("/auth/options")).json();
     if (options.google_client_id) showGoogle(options.google_client_id);
+    showAccessContact(options.access_contact);
     show("email-step", options.email);
     // With no other way in, the access key form is open from the start.
     $("key-box").open = !options.google_client_id && !options.email;
