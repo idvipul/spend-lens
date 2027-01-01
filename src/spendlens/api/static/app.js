@@ -225,8 +225,9 @@ async function removeBudget() {
   }
 }
 
-function renderUsage(usage) {
-  message("usage", `${usage.left} of ${usage.limit} uploads left today`);
+// The email, or the name, of whoever is signed in, beside Sign out.
+function renderWho(me) {
+  message("who", me.email || me.user);
 }
 
 // The three figures at the top: this month's spend, its receipts, and what the budget leaves.
@@ -295,13 +296,15 @@ function renderReceipts(receipts) {
 }
 
 async function refresh() {
-  const [months, kinds, receipts, usage, budget] = await Promise.all([
+  const [months, kinds, receipts, usage, budget, me] = await Promise.all([
     api("/spend/monthly"),
     api("/spend/by-kind"),
     api("/receipts"),
     api("/usage"),
     api("/budget"),
+    api("/me"),
   ]);
+  renderWho(me);
   renderBudget(budget);
   renderSummary(months.months, budget);
   renderMonths(months.months, kinds.kinds);
@@ -333,6 +336,7 @@ function signOut(reason) {
   document.body.classList.add("signed-out");
   show("app", false);
   show("sign-out", false);
+  message("who");
   show("sign-in", true);
   message("key-error", reason);
 }
