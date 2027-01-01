@@ -215,7 +215,7 @@ On an iPhone, open the page in Safari and choose **Share > Add to Home Screen** 
 
 The web app runs on Azure Container Apps in Central India, at https://ca-spendlens-web.redriver-dc81d23f.centralindia.azurecontainerapps.io, with Azure's own certificate; a plain http visit is sent on to https. It starts when someone opens it and stops when nobody does, so it costs close to nothing while idle, and the first visit after a quiet spell takes a few seconds. Receipts and photos are kept on an Azure Files share, the Claude key and access keys reach the app as secrets, and a daily cap on new receipts keeps the Claude bill in check. Its Terraform lives in `infra/web`, apart from the data platform's, so either can be removed without touching the other.
 
-SpendLens is open to invited people. Their emails are on an allow-list, and they sign in with Google or with a 6-digit code sent to their email, so there are no passwords to store or leak. A code works once, for 10 minutes, and only a keyed hash of it is kept. A signed-in device keeps a signed session for 30 days, and it stops working as soon as the email leaves the list. Each person sees only their own receipts.
+SpendLens is open to invited people. Their emails are on an allow-list, and they sign in with Google or with a 6-digit code sent to their email, so there are no passwords to store or leak. A code works once, for 10 minutes, and only a keyed hash of it is kept. A signed-in device keeps a signed session for 30 days, and it stops working as soon as the email leaves the list. Each person sees only their own receipts. Someone not on the list can ask to join from the sign-in page, and the owner gets their request by email.
 
 ## Status
 
