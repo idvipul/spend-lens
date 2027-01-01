@@ -1,6 +1,11 @@
 """The SpendLens web API.
 
   GET  /health          is the API up (no key needed)
+  GET  /auth/options    which ways to sign in this server offers (no key needed)
+  POST /auth/google     sign in with a Google sign-in credential, get a session token
+  POST /auth/email/start   email a 6-digit sign-in code to an allowed address
+  POST /auth/email/verify  trade that code for a session token
+  GET  /me              who the key or session token belongs to
   POST /receipts        send one receipt photo or PDF, get the checked receipt back
   GET  /receipts        your receipts, newest first
   PATCH  /receipts/{id} change a receipt's kind of spend, like {"kind": "restaurant"}
@@ -11,8 +16,8 @@
   GET  /spend/by-kind   each month split by kind of spend: grocery apps, bills, shops, ...
   GET  /                the web app: a phone-friendly page that uses the routes above
 
-Every request but /health needs "Authorization: Bearer <access key>"; the key says whose
-receipts these are. The API's own pages at /docs are off unless SPENDLENS_DOCS=true. Run it
+Every other request needs "Authorization: Bearer <access key or session token>"; it says
+whose receipts these are. The API's own pages at /docs are off unless SPENDLENS_DOCS=true. Run it
 with `spendlens serve`.
 """
 
@@ -30,6 +35,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from spendlens import __version__
+from spendlens.api.auth import (
+    EMAIL,
+    Codes,
+    normal_email,
+    send_code_email,
+    session_user,
+    sign_session,
+    verify_google,
+)
 from spendlens.api.edits import forget, load_kinds, set_kind
 from spendlens.api.reports import (
     monthly_spend,
@@ -49,12 +63,15 @@ bearer = HTTPBearer(auto_error=False)
 STATIC = Path(__file__).parent / "static"
 # Not every system knows this type, and phones want it to read the home-screen details.
 mimetypes.add_type("application/manifest+json", ".webmanifest")
-# The page loads only its own files and talks only to this API. /docs loads its own
-# scripts from a CDN, so it is left out.
+# The page loads only its own files and Google's sign-in button, and talks only to this
+# API and Google's sign-in. /docs loads its own scripts from a CDN, so it is left out.
+GOOGLE = "https://accounts.google.com/gsi/"
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; img-src 'self' data:; object-src 'none'; "
-        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'; "
+        f"script-src 'self' {GOOGLE}client; frame-src {GOOGLE}; "
+        f"connect-src 'self' {GOOGLE}; style-src 'self' {GOOGLE}style"
     ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -62,7 +79,8 @@ SECURITY_HEADERS = {
     "Strict-Transport-Security": "max-age=31536000",
     # The page needs none of these, so no script on it can ask for them.
     "Permissions-Policy": "microphone=(), geolocation=(), payment=(), usb=()",
-    "Cross-Origin-Opener-Policy": "same-origin",
+    # Google's sign-in opens a pop-up that has to report back to this page.
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
 }
 
 # How each kind of file starts. A file whose bytes don't match its name is turned away
@@ -84,13 +102,28 @@ class KindChange(BaseModel):
     kind: Channel
 
 
+class GoogleSignIn(BaseModel):
+    credential: str
+
+
+class EmailStart(BaseModel):
+    email: str
+
+
+class EmailVerify(BaseModel):
+    email: str
+    code: str
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     make_client: Callable | None = None,
     read: Callable = read_receipt,
+    google: Callable = verify_google,
+    send_email: Callable = send_code_email,
 ) -> FastAPI:
-    """The app. Tests pass their own settings and a fake reader; production reads the env."""
+    """The app. Tests pass their own settings and fakes; production reads the env."""
     settings = settings or Settings.from_env()
     docs = {} if settings.docs else {"docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(title="SpendLens", version=__version__, **docs)
@@ -108,10 +141,18 @@ def create_app(
                 app.state.client = make_client()
         return app.state.client
 
+    # Everyone who may use the API: by access key or by an allowed email.
+    known_users = set(settings.access_keys.values()) | set(settings.allowed_emails.values())
+    codes = Codes(settings.signin_dir, settings.session_secret)
+
     def current_user(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     ) -> str:
         if credentials is not None:
+            # A session token only counts while its user is still allowed in.
+            user = session_user(credentials.credentials, settings.session_secret)
+            if user in known_users:
+                return user
             for key, user in settings.access_keys.items():
                 if secrets.compare_digest(credentials.credentials.encode(), key.encode()):
                     return user
@@ -126,6 +167,63 @@ def create_app(
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok", "version": __version__}
+
+    def needs_sign_in() -> None:
+        if not settings.sign_in:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "signing in is not set up here")
+
+    def session_for(email: str) -> dict:
+        user = settings.allowed_emails[email]
+        return {"token": sign_session(user, settings.session_secret), "user": user}
+
+    @app.get("/auth/options")
+    def sign_in_options() -> dict:
+        on = settings.sign_in
+        return {
+            "google_client_id": settings.google_client_id if on else "",
+            "email": bool(on and settings.email_connection),
+        }
+
+    @app.post("/auth/google")
+    def sign_in_with_google(body: GoogleSignIn) -> dict:
+        needs_sign_in()
+        if not settings.google_client_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Google sign-in is not set up here")
+        email = google(body.credential, settings.google_client_id)
+        if email is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Google couldn't confirm that")
+        if email not in settings.allowed_emails:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "this Google account isn't on the list for this SpendLens; ask its owner",
+            )
+        return session_for(email)
+
+    @app.post("/auth/email/start", status_code=status.HTTP_202_ACCEPTED)
+    def email_a_code(body: EmailStart) -> dict:
+        needs_sign_in()
+        if not settings.email_connection:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "email codes are not set up here")
+        email = normal_email(body.email)
+        if not EMAIL.fullmatch(email):
+            raise HTTPException(422, "that doesn't look like an email address")
+        # The answer is the same for every address, so nobody can use this to find out who
+        # is on the list. Only allowed addresses get a code.
+        if email in settings.allowed_emails:
+            code = codes.new_code(email)
+            if code is not None:
+                send_email(settings.email_connection, settings.email_sender, email, code)
+        return {"sent": True}
+
+    @app.post("/auth/email/verify")
+    def sign_in_with_code(body: EmailVerify) -> dict:
+        needs_sign_in()
+        email = normal_email(body.email)
+        if email not in settings.allowed_emails or not codes.check(email, body.code):
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED, "that code is wrong or has run out; ask for a new one"
+            )
+        return session_for(email)
 
     @app.post("/receipts", status_code=status.HTTP_201_CREATED)
     def upload_receipt(user: User, response: Response, file: Annotated[UploadFile, File()]):
@@ -189,6 +287,11 @@ def create_app(
         if outcome.status == "skipped":
             response.status_code = status.HTTP_200_OK  # seen before: nothing new was saved
         return body
+
+    @app.get("/me")
+    def me(user: User) -> dict:
+        emails = [email for email, owner in settings.allowed_emails.items() if owner == user]
+        return {"user": user, "email": emails[0] if emails else None}
 
     @app.get("/usage")
     def usage(user: User) -> dict:
