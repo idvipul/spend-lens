@@ -229,6 +229,25 @@ function renderUsage(usage) {
   message("usage", `${usage.left} of ${usage.limit} uploads left today`);
 }
 
+// The three figures at the top: this month's spend, its receipts, and what the budget leaves.
+function renderSummary(months, budget) {
+  const month = months.find((item) => item.month === budget.month);
+  $("stat-spent").textContent = money(budget.spent);
+  $("stat-count").textContent = String(month ? month.orders : 0);
+  if (!budget.monthly) {
+    $("stat-left-label").textContent = "Monthly budget";
+    $("stat-left").textContent = "Not set";
+  } else if (budget.state === "over") {
+    $("stat-left-label").textContent = "Over budget by";
+    $("stat-left").textContent = money(budget.over_by);
+  } else {
+    $("stat-left-label").textContent = "Left in budget";
+    $("stat-left").textContent = money(budget.left);
+  }
+  $("stat-left").className = budget.state || "";
+  show("summary", true);
+}
+
 function renderMonths(months, kinds) {
   const box = $("months");
   if (!months.length) {
@@ -284,6 +303,7 @@ async function refresh() {
     api("/budget"),
   ]);
   renderBudget(budget);
+  renderSummary(months.months, budget);
   renderMonths(months.months, kinds.kinds);
   renderCompare(months.months);
   renderReceipts(receipts.receipts);
