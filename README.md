@@ -204,7 +204,7 @@ make test
 
 ### Try the app on your laptop
 
-1. Copy `.env.example` to `.env`. Add a Claude API key as `ANTHROPIC_API_KEY`, and one or more access keys as `SPENDLENS_ACCESS_KEYS=yourname:a-long-random-key`.
+1. Copy `.env.example` to `.env`. Add a Claude API key as `ANTHROPIC_API_KEY`, and one or more access keys as `SPENDLENS_ACCESS_KEYS=yourname:a-long-random-key`. To try signing in, also set `SPENDLENS_ALLOWED_EMAILS` and `SPENDLENS_SESSION_SECRET`; with `SPENDLENS_EMAIL_CONNECTION=console` the 6-digit codes are printed in the terminal.
 2. Run `make api` and open http://127.0.0.1:8000.
 3. Enter your access key, then take or choose a photo of a receipt. SpendLens reads it, checks that it adds up, and shows it with your spend by month and by kind of spend, like shops, bills and food delivery.
 
@@ -212,7 +212,9 @@ On an iPhone, open the page in Safari and choose **Share > Add to Home Screen** 
 
 ### The app on the web
 
-The web app runs on Azure Container Apps in Central India, at an https address with Azure's own certificate; a plain http visit is sent on to https. It starts when someone opens it and stops when nobody does, so it costs close to nothing while idle, and the first visit after a quiet spell takes a few seconds. Receipts and photos are kept on an Azure Files share, the Claude key and access keys reach the app as secrets, and a daily cap on new receipts keeps the Claude bill in check. Its Terraform lives in `infra/web`, apart from the data platform's, so either can be removed without touching the other.
+The web app runs on Azure Container Apps in Central India, at https://ca-spendlens-web.redriver-dc81d23f.centralindia.azurecontainerapps.io, with Azure's own certificate; a plain http visit is sent on to https. It starts when someone opens it and stops when nobody does, so it costs close to nothing while idle, and the first visit after a quiet spell takes a few seconds. Receipts and photos are kept on an Azure Files share, the Claude key and access keys reach the app as secrets, and a daily cap on new receipts keeps the Claude bill in check. Its Terraform lives in `infra/web`, apart from the data platform's, so either can be removed without touching the other.
+
+SpendLens is open to invited people. Their emails are on an allow-list, and they sign in with Google or with a 6-digit code sent to their email, so there are no passwords to store or leak. A code works once, for 10 minutes, and only a keyed hash of it is kept. A signed-in device keeps a signed session for 30 days, and it stops working as soon as the email leaves the list. Each person sees only their own receipts.
 
 ## Status
 
