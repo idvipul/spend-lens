@@ -89,7 +89,7 @@ variable "google_client_id" {
 }
 
 variable "access_contact" {
-  description = "An email people can write to, to ask to be added; shown on the sign-in card. Empty shows none."
+  description = "The owner's email, where requests to join are sent; never shown on the page. Empty turns asking to join off."
   type        = string
   default     = ""
 }

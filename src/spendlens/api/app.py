@@ -5,6 +5,7 @@
   POST /auth/google     sign in with a Google sign-in credential, get a session token
   POST /auth/email/start   email a 6-digit sign-in code to an allowed address
   POST /auth/email/verify  trade that code for a session token
+  POST /auth/join      ask the owner to be added to the list (no key needed)
   GET  /me              who the key or session token belongs to
   POST /receipts        send one receipt photo or PDF, get the checked receipt back
   GET  /receipts        your receipts, newest first
@@ -57,6 +58,7 @@ from spendlens.api.budget import (
     this_month,
 )
 from spendlens.api.edits import forget, load_kinds, set_kind
+from spendlens.api.join import JoinRequests, clean_name, send_join_request
 from spendlens.api.reports import (
     monthly_spend,
     receipts_csv,
@@ -128,6 +130,11 @@ class EmailStart(BaseModel):
     email: str
 
 
+class JoinRequest(BaseModel):
+    email: str
+    name: str = Field(default="", max_length=200)
+
+
 class EmailVerify(BaseModel):
     email: str
     code: str
@@ -140,6 +147,7 @@ def create_app(
     read: Callable = read_receipt,
     google: Callable = verify_google,
     send_email: Callable = send_code_email,
+    send_join: Callable = send_join_request,
 ) -> FastAPI:
     """The app. Tests pass their own settings and fakes; production reads the env."""
     settings = settings or Settings.from_env()
@@ -162,6 +170,7 @@ def create_app(
     # Everyone who may use the API: by access key or by an allowed email.
     known_users = set(settings.access_keys.values()) | set(settings.allowed_emails.values())
     codes = Codes(settings.signin_dir, settings.session_secret)
+    joins = JoinRequests(settings.signin_dir, settings.session_secret)
 
     def current_user(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
@@ -200,7 +209,7 @@ def create_app(
         return {
             "google_client_id": settings.google_client_id if on else "",
             "email": bool(on and settings.email_connection),
-            "access_contact": settings.access_contact if on else "",
+            "join": bool(on and settings.email_connection and settings.access_contact),
         }
 
     @app.post("/auth/google")
@@ -232,6 +241,25 @@ def create_app(
             code = codes.new_code(email)
             if code is not None:
                 send_email(settings.email_connection, settings.email_sender, email, code)
+        return {"sent": True}
+
+    @app.post("/auth/join", status_code=status.HTTP_202_ACCEPTED)
+    def ask_to_join(body: JoinRequest) -> dict:
+        needs_sign_in()
+        if not (settings.email_connection and settings.access_contact):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "asking to join is not set up here")
+        email = normal_email(body.email)
+        if not EMAIL.fullmatch(email):
+            raise HTTPException(422, "that doesn't look like an email address")
+        # The same answer whether or not the email is already on the list.
+        if email not in settings.allowed_emails and joins.allow(email):
+            send_join(
+                settings.email_connection,
+                settings.email_sender,
+                settings.access_contact,
+                email,
+                clean_name(body.name),
+            )
         return {"sent": True}
 
     @app.post("/auth/email/verify")

@@ -17,7 +17,7 @@ SPENDLENS_GOOGLE_CLIENT_ID turns on "Sign in with Google" (a Google Cloud OAuth 
 SPENDLENS_EMAIL_CONNECTION turns on email codes: an Azure Communication Services connection
                         string, or "console" to print codes in the server's terminal locally
 SPENDLENS_EMAIL_SENDER     the address codes come from, like DoNotReply@....azurecomm.net
-SPENDLENS_ACCESS_CONTACT   an email people can write to, to ask to be added; shown when signing in
+SPENDLENS_ACCESS_CONTACT   the owner's email, where requests to join go; never shown on the page
 
 Each upload is a paid AI call, so the API never runs open to everyone: every request
 needs one of the access keys. Keys live in Key Vault or a local .env file, never in Git.
