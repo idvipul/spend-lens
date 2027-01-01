@@ -225,8 +225,9 @@ async function removeBudget() {
   }
 }
 
-function renderUsage(usage) {
-  message("usage", `${usage.left} of ${usage.limit} uploads left today`);
+// The email, or the name, of whoever is signed in, beside Sign out.
+function renderWho(me) {
+  message("who", me.email || me.user);
 }
 
 // The three figures at the top: this month's spend, its receipts, and what the budget leaves.
@@ -245,13 +246,15 @@ function renderSummary(months, budget) {
     $("stat-left").textContent = money(budget.left);
   }
   $("stat-left").className = budget.state || "";
+  show("stat-set", !budget.monthly);
   show("summary", true);
 }
 
+// With no receipts the budget line above already says this month is at ₹0, so nothing shows here.
 function renderMonths(months, kinds) {
   const box = $("months");
   if (!months.length) {
-    box.replaceChildren(element("p", "No receipts yet.", "muted"));
+    box.replaceChildren();
     return;
   }
   const most = Math.max(...months.map((month) => Number(month.total)));
@@ -278,10 +281,12 @@ function renderMonths(months, kinds) {
   );
 }
 
+// Download CSV shows only once there is something to download.
 function renderReceipts(receipts) {
   const box = $("receipts");
+  show("download", receipts.length > 0);
   if (!receipts.length) {
-    box.replaceChildren(element("p", "No receipts yet.", "muted"));
+    box.replaceChildren(element("p", "No receipts yet. Add your first one with Take or choose a photo.", "muted"));
     return;
   }
   const table = document.createElement("table");
@@ -295,13 +300,15 @@ function renderReceipts(receipts) {
 }
 
 async function refresh() {
-  const [months, kinds, receipts, usage, budget] = await Promise.all([
+  const [months, kinds, receipts, usage, budget, me] = await Promise.all([
     api("/spend/monthly"),
     api("/spend/by-kind"),
     api("/receipts"),
     api("/usage"),
     api("/budget"),
+    api("/me"),
   ]);
+  renderWho(me);
   renderBudget(budget);
   renderSummary(months.months, budget);
   renderMonths(months.months, kinds.kinds);
@@ -333,6 +340,7 @@ function signOut(reason) {
   document.body.classList.add("signed-out");
   show("app", false);
   show("sign-out", false);
+  message("who");
   show("sign-in", true);
   message("key-error", reason);
 }
@@ -487,14 +495,14 @@ $("key-form").addEventListener("submit", (event) => {
 });
 $("sign-out").addEventListener("click", () => signOut());
 $("download").addEventListener("click", downloadCsv);
-$("budget-edit").addEventListener("click", () => {
+// The budget form opens from its own link or from Set budget in the figures at the top.
+function openBudgetForm() {
   show("budget-form", true);
+  $("budget-form").scrollIntoView?.({ behavior: "smooth", block: "center" });
   $("budget-amount").focus();
-});
-$("budget-form").addEventListener("submit", saveBudget);
-$("budget-remove").addEventListener("click", removeBudget);
-$("file").addEventListener("change", () => {
-  if ($("file").files.length) upload($("file").files[0]);
+}
+$("budget-edit").addEventListener("click", openBudgetForm);
+$("stat-set").addEventListener("click", openBudgetForm);
 });
 
 showSignInOptions();

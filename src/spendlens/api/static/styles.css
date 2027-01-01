@@ -281,6 +281,30 @@ button:hover,
   text-decoration: underline;
 }
 
+/* Who is signed in, beside Sign out; a long email is cut short rather than wrapping. */
+.account {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.who {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  color: rgb(255 255 255 / 85%);
+}
+
+@media (max-width: 30rem) {
+  .who {
+    max-width: 9rem;
+    font-size: 0.8rem;
+  }
+}
+
 header .secondary {
   min-height: 2.4rem;
   padding: 0.35rem 0.9rem;
@@ -509,6 +533,11 @@ select {
   font-size: 1.6rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+
+.stat .link {
+  justify-self: start;
+  font-size: 0.95rem;
 }
 
 .stat b.near {
