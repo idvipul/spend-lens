@@ -20,14 +20,41 @@
     </header>
 
     <main>
-      <!-- Shown until an access key is saved on this device. -->
+      <!-- Shown until someone signs in on this device. -->
       <section id="sign-in" class="card" hidden>
-        <h2>Enter your access key</h2>
-        <p class="muted">It stays on this device. Ask the owner of this SpendLens for one.</p>
-        <form id="key-form">
-          <input id="key" type="password" autocomplete="off" placeholder="Access key" required>
-          <button type="submit">Continue</button>
-        </form>
+        <h2>Sign in</h2>
+        <p class="muted">
+          SpendLens is invite-only for now.
+          <span id="ask-access" hidden>To ask for access, email <a id="access-contact"></a>.</span>
+        </p>
+        <div id="google-button" class="google" hidden></div>
+        <p id="or" class="or" hidden>or</p>
+
+        <!-- Step 1: an email. Step 2, once a code is sent: the code. -->
+        <div id="email-step" hidden>
+          <p class="step">Sign in with a code sent to your email</p>
+          <form id="email-form">
+            <input id="email" type="email" autocomplete="email" placeholder="Your email" required>
+            <button type="submit">Send code</button>
+          </form>
+        </div>
+        <div id="code-step" hidden>
+          <p id="code-sent" class="step"></p>
+          <form id="code-form">
+            <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                   pattern="[0-9]{6}" placeholder="6-digit code" required>
+            <button type="submit">Sign in</button>
+          </form>
+          <button id="other-email" class="link" type="button">Use a different email</button>
+        </div>
+
+        <details id="key-box">
+          <summary>Use an access key instead</summary>
+          <form id="key-form">
+            <input id="key" type="password" autocomplete="off" placeholder="Access key" required>
+            <button type="submit">Continue</button>
+          </form>
+        </details>
         <p id="key-error" class="error" hidden></p>
       </section>
 

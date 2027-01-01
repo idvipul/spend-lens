@@ -40,6 +40,10 @@ api = [
   "fastapi>=0.115,<1",
   "uvicorn[standard]>=0.32,<1",
   "python-multipart>=0.0.20",
+  # Signing in: Google's own library checks Google sign-ins; Azure sends the email codes.
+  "google-auth>=2.40,<3",
+  "requests>=2.32,<3",
+  "azure-communication-email>=1.0,<2",
 ]
 
 [project.scripts]

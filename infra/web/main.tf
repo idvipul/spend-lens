@@ -86,6 +86,21 @@ resource "azurerm_container_app" "web" {
     value = var.access_keys
   }
 
+  secret {
+    name  = "allowed-emails"
+    value = var.allowed_emails
+  }
+
+  secret {
+    name  = "session-secret"
+    value = var.session_secret
+  }
+
+  secret {
+    name  = "email-connection"
+    value = azurerm_communication_service.web.primary_connection_string
+  }
+
   ingress {
     external_enabled = true
     target_port      = 8000
@@ -137,6 +152,30 @@ resource "azurerm_container_app" "web" {
       env {
         name        = "SPENDLENS_ACCESS_KEYS"
         secret_name = "access-keys"
+      }
+      env {
+        name        = "SPENDLENS_ALLOWED_EMAILS"
+        secret_name = "allowed-emails"
+      }
+      env {
+        name        = "SPENDLENS_SESSION_SECRET"
+        secret_name = "session-secret"
+      }
+      env {
+        name  = "SPENDLENS_GOOGLE_CLIENT_ID"
+        value = var.google_client_id
+      }
+      env {
+        name        = "SPENDLENS_EMAIL_CONNECTION"
+        secret_name = "email-connection"
+      }
+      env {
+        name  = "SPENDLENS_EMAIL_SENDER"
+        value = local.email_sender
+      }
+      env {
+        name  = "SPENDLENS_ACCESS_CONTACT"
+        value = var.access_contact
       }
 
       volume_mounts {
