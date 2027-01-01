@@ -230,6 +230,10 @@ function renderWho(me) {
   message("who", me.email || me.user);
 }
 
+function renderUsage(usage) {
+  message("usage", `${usage.left} of ${usage.limit} uploads left today`);
+}
+
 // The three figures at the top: this month's spend, its receipts, and what the budget leaves.
 function renderSummary(months, budget) {
   const month = months.find((item) => item.month === budget.month);
@@ -503,6 +507,10 @@ function openBudgetForm() {
 }
 $("budget-edit").addEventListener("click", openBudgetForm);
 $("stat-set").addEventListener("click", openBudgetForm);
+$("budget-form").addEventListener("submit", saveBudget);
+$("budget-remove").addEventListener("click", removeBudget);
+$("file").addEventListener("change", () => {
+  if ($("file").files.length) upload($("file").files[0]);
 });
 
 showSignInOptions();
