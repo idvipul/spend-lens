@@ -16,52 +16,90 @@
   <body class="signed-out">
     <header>
       <div class="bar-inner">
-        <h1>SpendLens</h1>
+        <div class="brand">
+          <img src="/icon.svg" alt="" width="34" height="34">
+          <h1>SpendLens</h1>
+        </div>
         <button id="sign-out" class="secondary" hidden>Sign out</button>
       </div>
     </header>
 
     <main>
       <!-- Shown until someone signs in on this device. -->
-      <section id="sign-in" class="card" hidden>
-        <h2>Sign in</h2>
-        <p class="muted">
-          SpendLens is invite-only for now.
-          <span id="ask-access" hidden>To ask for access, email <a id="access-contact"></a>.</span>
-        </p>
-        <div id="google-button" class="google" hidden></div>
-        <p id="or" class="or" hidden>or</p>
-
-        <!-- Step 1: an email. Step 2, once a code is sent: the code. -->
-        <div id="email-step" hidden>
-          <p class="step">Sign in with a code sent to your email</p>
-          <form id="email-form">
-            <input id="email" type="email" autocomplete="email" placeholder="Your email" required>
-            <button type="submit">Send code</button>
-          </form>
+      <div id="sign-in" class="welcome" hidden>
+        <div class="hero">
+          <h2>See where your money goes</h2>
+          <p class="lead">
+            Take a photo of a shop receipt or upload an order invoice. SpendLens reads it, checks
+            that it adds up, and keeps your spending in one place.
+          </p>
+          <ul class="points">
+            <li><b>Spend by month and by kind:</b> shops, bills, food delivery and more.</li>
+            <li><b>A monthly budget:</b> the bar turns orange as you get close.</li>
+            <li><b>Only yours:</b> each person sees only their own receipts and can download them.</li>
+          </ul>
         </div>
-        <div id="code-step" hidden>
-          <p id="code-sent" class="step"></p>
-          <form id="code-form">
-            <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
-                   pattern="[0-9]{6}" placeholder="6-digit code" required>
-            <button type="submit">Sign in</button>
-          </form>
-          <button id="other-email" class="link" type="button">Use a different email</button>
-        </div>
+        <section class="card signin-card">
+          <h2>Sign in</h2>
+          <p class="muted">
+            SpendLens is invite-only for now.
+            <span id="join-line" hidden>
+              Not on the list yet?
+              <button id="join-open" class="link inline" type="button">Ask to join</button>
+            </span>
+          </p>
+          <div id="google-button" class="google" hidden></div>
+          <p id="or" class="or" hidden>or</p>
 
-        <details id="key-box">
-          <summary>Use an access key instead</summary>
-          <form id="key-form">
-            <input id="key" type="password" autocomplete="off" placeholder="Access key" required>
-            <button type="submit">Continue</button>
-          </form>
-        </details>
-        <p id="key-error" class="error" hidden></p>
-      </section>
+          <!-- Step 1: an email. Step 2, once a code is sent: the code. -->
+          <div id="email-step" hidden>
+            <p class="step">Sign in with a code sent to your email</p>
+            <form id="email-form">
+              <input id="email" type="email" autocomplete="email" placeholder="Your email" required>
+              <button type="submit">Send code</button>
+            </form>
+          </div>
+          <div id="code-step" hidden>
+            <p id="code-sent" class="step"></p>
+            <form id="code-form">
+              <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                     pattern="[0-9]{6}" placeholder="6-digit code" required>
+              <button type="submit">Sign in</button>
+            </form>
+            <button id="other-email" class="link" type="button">Use a different email</button>
+          </div>
+
+          <!-- Asking to join: the owner gets an email and adds them to the list. -->
+          <div id="join-step" hidden>
+            <p class="step">Ask to join SpendLens</p>
+            <p class="muted">The owner gets your request by email and lets you know once you're in.</p>
+            <form id="join-form">
+              <input id="join-name" type="text" autocomplete="name" maxlength="60" placeholder="Your name">
+              <input id="join-email" type="email" autocomplete="email" placeholder="Your email" required>
+              <button type="submit">Send request</button>
+            </form>
+            <p id="join-sent" class="sent" hidden></p>
+            <button id="join-back" class="link" type="button">Back to sign in</button>
+          </div>
+
+          <details id="key-box">
+            <summary>Use an access key instead</summary>
+            <form id="key-form">
+              <input id="key" type="password" autocomplete="off" placeholder="Access key" required>
+              <button type="submit">Continue</button>
+            </form>
+          </details>
+          <p id="key-error" class="error" hidden></p>
+        </section>
+      </div>
 
       <!-- Shown once signed in. -->
       <div id="app" hidden>
+        <section id="summary" class="summary wide" hidden>
+          <div class="stat"><span class="label">Spent this month</span><b id="stat-spent"></b></div>
+          <div class="stat"><span class="label">Receipts this month</span><b id="stat-count"></b></div>
+          <div class="stat"><span class="label" id="stat-left-label">Left in budget</span><b id="stat-left"></b></div>
+        </section>
         <div class="column">
           <section class="card">
             <h2>Add a receipt</h2>

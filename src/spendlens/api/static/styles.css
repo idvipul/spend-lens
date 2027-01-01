@@ -50,9 +50,20 @@ header {
   margin: 0 auto;
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.brand img {
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 25%);
+}
+
 h1 {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: 1.5rem;
   letter-spacing: -0.01em;
 }
 
@@ -75,9 +86,72 @@ body.signed-out main {
   place-items: center;
 }
 
-#sign-in {
+/* Signed out: a short welcome beside the sign-in card, or above it on a phone. */
+.welcome {
+  display: grid;
+  gap: 1.5rem;
   width: 100%;
-  max-width: 26rem;
+  max-width: 60rem;
+  align-items: center;
+}
+
+@media (min-width: 56rem) {
+  .welcome {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+    gap: 3rem;
+  }
+}
+
+.hero h2 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--brand);
+}
+
+.lead {
+  font-size: 1.1rem;
+  color: var(--text);
+  max-width: 34rem;
+}
+
+.points {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.points li {
+  position: relative;
+  padding-left: 2.1rem;
+  color: var(--muted);
+}
+
+.points li b {
+  color: var(--text);
+}
+
+.points li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  top: 0.05rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-weight: 700;
+  font-size: 0.85rem;
+  display: grid;
+  place-items: center;
+}
+
+.signin-card {
+  width: 100%;
 }
 
 .card {
@@ -136,6 +210,7 @@ form {
   margin-top: 0.5rem;
 }
 
+input[type="text"],
 input[type="password"],
 input[type="email"],
 input[type="number"],
@@ -406,4 +481,63 @@ select {
   .card {
     padding: 1rem;
   }
+}
+
+/* The three figures at the top of the signed-in page */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1rem;
+}
+
+.stat {
+  display: grid;
+  gap: 0.2rem;
+  padding: 1rem 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.9rem;
+}
+
+.stat .label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.stat b {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.stat b.near {
+  color: var(--warn);
+}
+
+.stat b.over {
+  color: var(--error);
+}
+
+/* Asking to join */
+.link.inline {
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.joining .google,
+.joining .or,
+.joining #email-step,
+.joining #code-step,
+.joining #key-box {
+  display: none !important;
+}
+
+.sent {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+  background: var(--accent-soft);
+  color: var(--text);
 }

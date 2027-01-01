@@ -229,6 +229,25 @@ function renderUsage(usage) {
   message("usage", `${usage.left} of ${usage.limit} uploads left today`);
 }
 
+// The three figures at the top: this month's spend, its receipts, and what the budget leaves.
+function renderSummary(months, budget) {
+  const month = months.find((item) => item.month === budget.month);
+  $("stat-spent").textContent = money(budget.spent);
+  $("stat-count").textContent = String(month ? month.orders : 0);
+  if (!budget.monthly) {
+    $("stat-left-label").textContent = "Monthly budget";
+    $("stat-left").textContent = "Not set";
+  } else if (budget.state === "over") {
+    $("stat-left-label").textContent = "Over budget by";
+    $("stat-left").textContent = money(budget.over_by);
+  } else {
+    $("stat-left-label").textContent = "Left in budget";
+    $("stat-left").textContent = money(budget.left);
+  }
+  $("stat-left").className = budget.state || "";
+  show("summary", true);
+}
+
 function renderMonths(months, kinds) {
   const box = $("months");
   if (!months.length) {
@@ -284,6 +303,7 @@ async function refresh() {
     api("/budget"),
   ]);
   renderBudget(budget);
+  renderSummary(months.months, budget);
   renderMonths(months.months, kinds.kinds);
   renderCompare(months.months);
   renderReceipts(receipts.receipts);
@@ -376,19 +396,11 @@ function showGoogle(clientId) {
   document.head.append(script);
 }
 
-// Who to write to, to be added to the list: an email the owner chose, or nothing.
-function showAccessContact(contact) {
-  if (!contact || !contact.includes("@")) return;
-  $("access-contact").textContent = contact;
-  $("access-contact").href = `mailto:${contact}?subject=${encodeURIComponent("SpendLens access")}`;
-  show("ask-access", true);
-}
-
 async function showSignInOptions() {
   try {
     const options = await (await fetch("/auth/options")).json();
     if (options.google_client_id) showGoogle(options.google_client_id);
-    showAccessContact(options.access_contact);
+    show("join-line", options.join);
     show("email-step", options.email);
     // With no other way in, the access key form is open from the start.
     $("key-box").open = !options.google_client_id && !options.email;
@@ -441,6 +453,31 @@ $("other-email").addEventListener("click", () => {
   message("key-error");
   backToEmail();
   $("email").focus();
+});
+// Asking to join swaps the sign-in steps for a short form, and back.
+function joining(on) {
+  $("sign-in").classList.toggle("joining", on);
+  show("join-step", on);
+  show("join-form", true);
+  message("join-sent");
+  message("key-error");
+  if (on) $("join-email").focus();
+}
+$("join-open").addEventListener("click", () => joining(true));
+$("join-back").addEventListener("click", () => joining(false));
+$("join-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  message("key-error");
+  try {
+    await post("/auth/join", { email: $("join-email").value.trim(), name: $("join-name").value });
+    show("join-form", false);
+    message(
+      "join-sent",
+      "Thanks. Your request is on its way to the owner, who will add your email and let you know. Then sign in here.",
+    );
+  } catch (error) {
+    message("key-error", error.message);
+  }
 });
 $("key-form").addEventListener("submit", (event) => {
   event.preventDefault();
