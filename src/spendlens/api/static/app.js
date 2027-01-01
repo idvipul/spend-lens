@@ -1,9 +1,12 @@
-// The SpendLens page: one access key, one upload button, the monthly totals and the receipts.
+// The SpendLens page: sign in, one upload button, the monthly totals and the receipts.
+// Signing in, with Google, an email code or an access key, leaves one token on the device,
+// which every call sends.
 // A receipt can be opened to change its kind of spend or to delete it.
 // Every value from the API is shown with textContent, never as HTML, so a receipt can't
 // inject anything into the page.
 
 const KEY = "spendlens-key";
+const SIGNED_OUT = "Please sign in again.";
 const $ = (id) => document.getElementById(id);
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const KINDS = {
@@ -48,7 +51,7 @@ async function api(path, options = {}) {
   const response = await fetch(path, { ...options, headers });
   const body = await response.json().catch(() => ({}));
   if (response.status === 401) {
-    signOut("That access key didn't work. Check it and try again.");
+    signOut(SIGNED_OUT);
     throw new Error("signed out");
   }
   if (!response.ok) throw new Error(body.detail || `Something went wrong (${response.status}).`);
@@ -153,7 +156,7 @@ async function downloadCsv() {
       headers: { Authorization: `Bearer ${localStorage.getItem(KEY)}` },
     });
     if (response.status === 401) {
-      signOut("That access key didn't work. Check it and try again.");
+      signOut(SIGNED_OUT);
       return;
     }
     if (!response.ok) throw new Error(`Something went wrong (${response.status}).`);
@@ -270,11 +273,109 @@ async function signIn() {
   }
 }
 
+// A call before signing in: no token, and the answer's own message on failure.
+async function post(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(answer.detail || `Something went wrong (${response.status}).`);
+  return answer;
+}
+
+function useToken(token) {
+  localStorage.setItem(KEY, token);
+  message("key-error");
+  signIn();
+}
+
+async function onGoogle(response) {
+  try {
+    const answer = await post("/auth/google", { credential: response.credential });
+    useToken(answer.token);
+  } catch (error) {
+    message("key-error", error.message);
+  }
+}
+
+// Google's button comes from Google's own script, loaded only when this server uses it.
+function showGoogle(clientId) {
+  const script = document.createElement("script");
+  script.src = "https://accounts.google.com/gsi/client";
+  script.async = true;
+  script.onload = () => {
+    google.accounts.id.initialize({ client_id: clientId, callback: onGoogle });
+    google.accounts.id.renderButton($("google-button"), { theme: "outline", size: "large" });
+    show("google-button", true);
+    show("or", !$("email-step").hidden);
+  };
+  document.head.append(script);
+}
+
+async function showSignInOptions() {
+  try {
+    const options = await (await fetch("/auth/options")).json();
+    if (options.google_client_id) showGoogle(options.google_client_id);
+    show("email-step", options.email);
+    // With no other way in, the access key form is open from the start.
+    $("key-box").open = !options.google_client_id && !options.email;
+  } catch {
+    $("key-box").open = true;
+  }
+}
+
+// Step 1: send a code. The answer is the same for every email, so the page can't say
+// whether this one is on the list.
+$("email-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  message("key-error");
+  const email = $("email").value.trim();
+  try {
+    await post("/auth/email/start", { email });
+    $("code-sent").textContent =
+      `If ${email} is on the list, a 6-digit code is on its way. Enter it here; it works for 10 minutes.`;
+    show("email-step", false);
+    show("or", false);
+    show("code-step", true);
+    $("code").focus();
+  } catch (error) {
+    message("key-error", error.message);
+  }
+});
+
+function backToEmail() {
+  $("code").value = "";
+  show("code-step", false);
+  show("email-step", true);
+  show("or", !$("google-button").hidden);
+}
+
+// Step 2: the code from the email.
+$("code-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const answer = await post("/auth/email/verify", {
+      email: $("email").value.trim(),
+      code: $("code").value,
+    });
+    backToEmail();
+    useToken(answer.token);
+  } catch (error) {
+    message("key-error", error.message);
+  }
+});
+$("other-email").addEventListener("click", () => {
+  message("key-error");
+  backToEmail();
+  $("email").focus();
+});
 $("key-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  localStorage.setItem(KEY, $("key").value.trim());
+  const key = $("key").value.trim();
   $("key").value = "";
-  signIn();
+  useToken(key);
 });
 $("sign-out").addEventListener("click", () => signOut());
 $("download").addEventListener("click", downloadCsv);
@@ -282,5 +383,6 @@ $("file").addEventListener("change", () => {
   if ($("file").files.length) upload($("file").files[0]);
 });
 
+showSignInOptions();
 if (localStorage.getItem(KEY)) signIn();
 else signOut();

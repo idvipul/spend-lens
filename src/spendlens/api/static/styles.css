@@ -5,6 +5,7 @@
   --muted: #6b7280;
   --line: #e5e7eb;
   --bg: #f9fafb;
+  --accent-text: #0f766e;
   --error: #b91c1c;
   color-scheme: light dark;
 }
@@ -15,11 +16,18 @@
     --muted: #9ca3af;
     --line: #374151;
     --bg: #111827;
+    /* The teal of the buttons is too dark for text on a dark page. */
+    --accent-text: #5eead4;
   }
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* Keep hidden things hidden, even where a rule below sets display. */
+[hidden] {
+  display: none !important;
 }
 
 body {
@@ -44,7 +52,7 @@ header {
 h1 {
   margin: 0;
   font-size: 1.5rem;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 h2 {
@@ -79,7 +87,9 @@ form {
   gap: 0.5rem;
 }
 
-input[type="password"] {
+input[type="password"],
+input[type="email"],
+input[inputmode="numeric"] {
   flex: 1;
   font-size: 1rem;
   padding: 0.75rem;
@@ -103,7 +113,7 @@ button,
 
 .link {
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 0.25rem;
 }
 
@@ -177,4 +187,32 @@ select {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+}
+
+#sign-in form {
+  margin-top: 0.75rem;
+}
+
+.google {
+  margin: 0.75rem 0;
+}
+
+details {
+  margin-top: 1rem;
+}
+
+summary {
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.step {
+  margin: 1rem 0 0.5rem;
+  font-weight: 600;
+}
+
+.or {
+  margin: 0.75rem 0 0;
+  text-align: center;
+  color: var(--muted);
 }
