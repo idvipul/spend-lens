@@ -50,6 +50,7 @@ def test_the_page_asks_browsers_to_stay_on_https(web):
     assert headers["strict-transport-security"] == "max-age=31536000"
     assert "geolocation=()" in headers["permissions-policy"]
     assert headers["cross-origin-opener-policy"] == "same-origin-allow-popups"
+    assert headers["referrer-policy"] == "strict-origin-when-cross-origin"
 
 
 def test_the_api_docs_keep_working(web):

@@ -74,7 +74,9 @@ SECURITY_HEADERS = {
         f"connect-src 'self' {GOOGLE}; style-src 'self' {GOOGLE}style"
     ),
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    # Other sites see only which site a request comes from, never the page or its details.
+    # Google's sign-in needs that much to check the site is one of its allowed addresses.
+    "Referrer-Policy": "strict-origin-when-cross-origin",
     # Once a browser has seen the site over https, it never uses plain http for it again.
     "Strict-Transport-Security": "max-age=31536000",
     # The page needs none of these, so no script on it can ask for them.
