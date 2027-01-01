@@ -14,6 +14,9 @@
   GET  /receipts.csv    your receipts as a CSV file, for Excel or Google Sheets
   GET  /spend/monthly   what you spent each month
   GET  /spend/by-kind   each month split by kind of spend: grocery apps, bills, shops, ...
+  GET  /budget          your monthly budget and how much of it this month has used
+  PUT  /budget          set your monthly budget, like {"monthly": "5000"}
+  DELETE /budget        remove your monthly budget
   GET  /                the web app: a phone-friendly page that uses the routes above
 
 Every other request needs "Authorization: Bearer <access key or session token>"; it says
@@ -26,13 +29,14 @@ import re
 import secrets
 import tempfile
 from collections.abc import Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from spendlens import __version__
 from spendlens.api.auth import (
@@ -43,6 +47,14 @@ from spendlens.api.auth import (
     session_user,
     sign_session,
     verify_google,
+)
+from spendlens.api.budget import (
+    MAX_LIMIT,
+    budget_status,
+    load_limit,
+    remove_limit,
+    save_limit,
+    this_month,
 )
 from spendlens.api.edits import forget, load_kinds, set_kind
 from spendlens.api.reports import (
@@ -102,6 +114,10 @@ RECEIPT_ID = re.compile(r"^rcpt_[0-9a-f]{24}$")
 
 class KindChange(BaseModel):
     kind: Channel
+
+
+class BudgetChange(BaseModel):
+    monthly: Decimal = Field(gt=0, le=MAX_LIMIT, decimal_places=2)
 
 
 class GoogleSignIn(BaseModel):
@@ -354,6 +370,24 @@ def create_app(
     @app.get("/spend/by-kind")
     def spend_kinds(user: User) -> dict:
         return {"kinds": spend_by_kind(orders_of(user))}
+
+    def budget_of(user: str) -> dict:
+        limit = load_limit(settings.budgets_dir, user)
+        return budget_status(orders_of(user), limit, this_month())
+
+    @app.get("/budget")
+    def get_budget(user: User) -> dict:
+        return budget_of(user)
+
+    @app.put("/budget")
+    def set_budget(user: User, change: BudgetChange) -> dict:
+        save_limit(settings.budgets_dir, user, change.monthly.quantize(Decimal("0.01")))
+        return budget_of(user)
+
+    @app.delete("/budget")
+    def delete_budget(user: User) -> dict:
+        remove_limit(settings.budgets_dir, user)
+        return budget_of(user)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

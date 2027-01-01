@@ -355,3 +355,35 @@ def test_receipts_download_as_csv(api, reader):
 
 def test_the_csv_needs_a_key(api):
     assert api.get("/receipts.csv").status_code == 401
+
+
+def test_a_monthly_budget_shows_this_months_spend(api, reader):
+    from datetime import datetime
+
+    from spendlens.extract.land import INDIA
+
+    today = datetime.now(INDIA).date().isoformat()
+    assert api.get("/budget", headers=auth()).json()["monthly"] is None
+
+    reader.answers.append(receipt(date=today))
+    send(api)
+    response = api.put("/budget", headers=auth(), json={"monthly": "400"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["monthly"] == "400.00"
+    assert body["spent"] == "330.00"
+    assert body["left"] == "70.00"
+    assert body["state"] == "near"  # 330 is 82% of 400
+
+    body = api.delete("/budget", headers=auth()).json()
+    assert body["monthly"] is None
+
+
+@pytest.mark.parametrize("monthly", ["0", "-5", "abc", "100000000", "10.123"])
+def test_a_budget_that_isnt_a_sensible_amount_is_refused(api, monthly):
+    assert api.put("/budget", headers=auth(), json={"monthly": monthly}).status_code == 422
+
+
+def test_each_person_has_their_own_budget(api):
+    api.put("/budget", headers=auth(), json={"monthly": "5000"})
+    assert api.get("/budget", headers=auth(DEMO)).json()["monthly"] is None

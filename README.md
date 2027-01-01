@@ -22,6 +22,7 @@ With insights under it:
 - **Food delivery is up 35%** from October.
 - **A streaming plan rises from ₹149 to ₹179** at next month's renewal.
 - **Coverage:** about 70% of what you said you spend, so you know how complete the picture is.
+- **Budget:** ₹4,150 of your ₹5,000 monthly budget is used, so ₹850 is left for the month.
 
 And answers to everyday questions:
 
@@ -206,7 +207,7 @@ make test
 
 1. Copy `.env.example` to `.env`. Add a Claude API key as `ANTHROPIC_API_KEY`, and one or more access keys as `SPENDLENS_ACCESS_KEYS=yourname:a-long-random-key`. To try signing in, also set `SPENDLENS_ALLOWED_EMAILS` and `SPENDLENS_SESSION_SECRET`; with `SPENDLENS_EMAIL_CONNECTION=console` the 6-digit codes are printed in the terminal.
 2. Run `make api` and open http://127.0.0.1:8000.
-3. Enter your access key, then take or choose a photo of a receipt. SpendLens reads it, checks that it adds up, and shows it with your spend by month and by kind of spend, like shops, bills and food delivery.
+3. Sign in, or enter your access key, then take or choose a photo of a receipt. SpendLens reads it, checks that it adds up, and shows it with your spend by month and by kind of spend, like shops, bills and food delivery. Set a monthly budget to see how much of it this month has used: the bar turns orange from 80% and red past the limit.
 
 On an iPhone, open the page in Safari and choose **Share > Add to Home Screen** to use it like an app. The API itself is described at http://127.0.0.1:8000/docs once `SPENDLENS_DOCS=true` is in `.env`.
 

@@ -173,6 +173,58 @@ async function downloadCsv() {
   }
 }
 
+// "January: ₹3,022.17 of ₹5,000.00 spent · ₹1,977.83 left", with a bar that turns orange
+// from 80% and red past the limit.
+function renderBudget(budget) {
+  const month = monthName(budget.month);
+  const line = $("budget-line");
+  show("budget-form", false);
+  message("budget-error");
+  if (!budget.monthly) {
+    line.textContent = `${month}: ${money(budget.spent)} spent. No monthly budget yet.`;
+    line.className = "muted";
+    show("budget-track", false);
+    $("budget-edit").textContent = "Set a monthly budget";
+    show("budget-remove", false);
+    return;
+  }
+  const spent = `${money(budget.spent)} of ${money(budget.monthly)} spent`;
+  line.textContent =
+    budget.state === "over"
+      ? `${month}: ${spent} · over by ${money(budget.over_by)}`
+      : `${month}: ${spent} · ${money(budget.left)} left`;
+  line.className = budget.state === "over" ? "over" : "";
+  $("budget-fill").style.width = `${Math.min(100, budget.percent)}%`;
+  $("budget-fill").className = budget.state;
+  show("budget-track", true);
+  $("budget-edit").textContent = "Change budget";
+  show("budget-remove", true);
+}
+
+async function saveBudget(event) {
+  event.preventDefault();
+  try {
+    const budget = await api("/budget", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthly: $("budget-amount").value }),
+    });
+    $("budget-amount").value = "";
+    renderBudget(budget);
+  } catch (error) {
+    if (error.message !== "signed out") message("budget-error", "Enter a whole amount in rupees, like 5000.");
+  }
+}
+
+async function removeBudget() {
+  if (!confirm("Remove your monthly budget?")) return;
+  try {
+    renderBudget(await api("/budget", { method: "DELETE" }));
+  } catch (error) {
+    if (error.message !== "signed out") message("budget-error", error.message);
+  }
+}
+
 function renderUsage(usage) {
   message("usage", `${usage.left} of ${usage.limit} uploads left today`);
 }
@@ -224,12 +276,14 @@ function renderReceipts(receipts) {
 }
 
 async function refresh() {
-  const [months, kinds, receipts, usage] = await Promise.all([
+  const [months, kinds, receipts, usage, budget] = await Promise.all([
     api("/spend/monthly"),
     api("/spend/by-kind"),
     api("/receipts"),
     api("/usage"),
+    api("/budget"),
   ]);
+  renderBudget(budget);
   renderMonths(months.months, kinds.kinds);
   renderCompare(months.months);
   renderReceipts(receipts.receipts);
@@ -394,6 +448,12 @@ $("key-form").addEventListener("submit", (event) => {
 });
 $("sign-out").addEventListener("click", () => signOut());
 $("download").addEventListener("click", downloadCsv);
+$("budget-edit").addEventListener("click", () => {
+  show("budget-form", true);
+  $("budget-amount").focus();
+});
+$("budget-form").addEventListener("submit", saveBudget);
+$("budget-remove").addEventListener("click", removeBudget);
 $("file").addEventListener("change", () => {
   if ($("file").files.length) upload($("file").files[0]);
 });

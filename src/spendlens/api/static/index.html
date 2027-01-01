@@ -75,6 +75,18 @@
 
         <section class="card">
           <h2>Spend by month</h2>
+          <div class="budget">
+            <p id="budget-line"></p>
+            <div id="budget-track" class="budget-track" hidden><div id="budget-fill"></div></div>
+            <form id="budget-form" hidden>
+              <input id="budget-amount" type="number" min="1" step="1" inputmode="numeric"
+                     placeholder="Monthly budget in rupees" required>
+              <button type="submit">Save</button>
+            </form>
+            <button id="budget-edit" class="link" type="button">Set a monthly budget</button>
+            <button id="budget-remove" class="link" type="button" hidden>Remove budget</button>
+            <p id="budget-error" class="error" hidden></p>
+          </div>
           <p id="compare" class="muted" hidden></p>
           <div id="months"><p class="muted">No receipts yet.</p></div>
         </section>
