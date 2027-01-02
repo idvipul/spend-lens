@@ -7,6 +7,7 @@
   POST /auth/email/verify  trade that code for a session token
   POST /auth/join      ask the owner to be added to the list (no key needed)
   GET  /me              who the key or session token belongs to
+  DELETE /me            delete your account: all your receipts, photos and budget
   POST /receipts        send one receipt photo or PDF, get the checked receipt back
   GET  /receipts        your receipts, newest first
   PATCH  /receipts/{id} change a receipt's kind of spend, like {"kind": "restaurant"}
@@ -18,6 +19,7 @@
   GET  /budget          your monthly budget and how much of it this month has used
   PUT  /budget          set your monthly budget, like {"monthly": "5000"}
   DELETE /budget        remove your monthly budget
+  GET  /privacy         the privacy policy (no key needed)
   GET  /                the web app: a phone-friendly page that uses the routes above
 
 Every other request needs "Authorization: Bearer <access key or session token>"; it says
@@ -25,6 +27,8 @@ whose receipts these are. The API's own pages at /docs are off unless SPENDLENS_
 with `spendlens serve`.
 """
 
+import html
+import logging
 import mimetypes
 import re
 import secrets
@@ -35,11 +39,13 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile, status
+from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from spendlens import __version__
+from spendlens.api.account import delete_user_data, send_deleted_notice
 from spendlens.api.auth import (
     EMAIL,
     Codes,
@@ -73,8 +79,10 @@ from spendlens.extract.land import SOURCE, land_one, landed_path, receipt_id_for
 from spendlens.extract.receipt import MAX_BYTES, MEDIA_TYPES, read_receipt
 
 bearer = HTTPBearer(auto_error=False)
+logger = logging.getLogger(__name__)
 
 STATIC = Path(__file__).parent / "static"
+PRIVACY = Path(__file__).parent / "privacy.html"
 # Not every system knows this type, and phones want it to read the home-screen details.
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 # The page loads only its own files and Google's sign-in button, and talks only to this
@@ -148,6 +156,7 @@ def create_app(
     google: Callable = verify_google,
     send_email: Callable = send_code_email,
     send_join: Callable = send_join_request,
+    send_deleted: Callable = send_deleted_notice,
 ) -> FastAPI:
     """The app. Tests pass their own settings and fakes; production reads the env."""
     settings = settings or Settings.from_env()
@@ -340,6 +349,32 @@ def create_app(
         emails = [email for email, owner in settings.allowed_emails.items() if owner == user]
         return {"user": user, "email": emails[0] if emails else None}
 
+    @app.delete("/me")
+    def delete_account(user: User) -> dict:
+        emails = [email for email, owner in settings.allowed_emails.items() if owner == user]
+        deleted = delete_user_data(
+            user=user,
+            uploads_dir=settings.uploads_dir,
+            landing_dir=settings.landing_dir,
+            quarantine_dir=settings.quarantine_dir,
+            edits_dir=settings.edits_dir,
+            budgets_dir=settings.budgets_dir,
+        )
+        # The owner takes the email off the allow-list, so it can't sign in again. The data
+        # is gone either way, so a failed email doesn't undo the answer.
+        if settings.email_connection and settings.access_contact:
+            try:
+                send_deleted(
+                    settings.email_connection,
+                    settings.email_sender,
+                    settings.access_contact,
+                    user,
+                    emails[0] if emails else "",
+                )
+            except Exception:
+                logger.exception("could not email the owner about a deleted account")
+        return {"deleted": deleted}
+
     @app.get("/usage")
     def usage(user: User) -> dict:
         used = reads_today(settings.usage_dir, user)
@@ -416,6 +451,12 @@ def create_app(
     def delete_budget(user: User) -> dict:
         remove_limit(settings.budgets_dir, user)
         return budget_of(user)
+
+    @app.get("/privacy", include_in_schema=False)
+    def privacy() -> HTMLResponse:
+        """The privacy policy, with the owner's address for questions."""
+        contact = html.escape(settings.access_contact) or "the person who invited you"
+        return HTMLResponse(PRIVACY.read_text().replace("{{contact}}", contact))
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
