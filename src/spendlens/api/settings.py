@@ -14,6 +14,7 @@ SPENDLENS_ALLOWED_EMAILS   who may sign in, like "me@gmail.com=vipul,friend@exam
                         the email gets a user id of its own
 SPENDLENS_SESSION_SECRET   signs sign-in sessions; a long random value, at least 32 characters
 SPENDLENS_GOOGLE_CLIENT_ID turns on "Sign in with Google" (a Google Cloud OAuth client id)
+SPENDLENS_APPLE_BUNDLE_ID  turns on "Sign in with Apple" for the iPhone app (its bundle ID)
 SPENDLENS_EMAIL_CONNECTION turns on email codes: an Azure Communication Services connection
                         string, or "console" to print codes in the server's terminal locally
 SPENDLENS_EMAIL_SENDER     the address codes come from, like DoNotReply@....azurecomm.net
@@ -52,6 +53,7 @@ class Settings:
     allowed_emails: dict[str, str] = field(default_factory=dict)
     session_secret: str = ""
     google_client_id: str = ""
+    apple_bundle_id: str = ""
     email_connection: str = ""
     email_sender: str = ""
     access_contact: str = ""
@@ -101,6 +103,7 @@ class Settings:
             allowed_emails=parse_allowed_emails(os.getenv("SPENDLENS_ALLOWED_EMAILS", "")),
             session_secret=check_secret(os.getenv("SPENDLENS_SESSION_SECRET", "").strip()),
             google_client_id=os.getenv("SPENDLENS_GOOGLE_CLIENT_ID", "").strip(),
+            apple_bundle_id=os.getenv("SPENDLENS_APPLE_BUNDLE_ID", "").strip(),
             email_connection=os.getenv("SPENDLENS_EMAIL_CONNECTION", "").strip(),
             email_sender=os.getenv("SPENDLENS_EMAIL_SENDER", "").strip(),
             access_contact=os.getenv("SPENDLENS_ACCESS_CONTACT", "").strip(),

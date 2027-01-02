@@ -88,6 +88,12 @@ variable "google_client_id" {
   default     = ""
 }
 
+variable "apple_bundle_id" {
+  description = "The iPhone app's bundle ID for Sign in with Apple; empty leaves Apple sign-in off."
+  type        = string
+  default     = ""
+}
+
 variable "access_contact" {
   description = "The owner's email, where requests to join are sent; never shown on the page. Empty turns asking to join off."
   type        = string
