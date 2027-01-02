@@ -166,6 +166,10 @@ resource "azurerm_container_app" "web" {
         value = var.google_client_id
       }
       env {
+        name  = "SPENDLENS_APPLE_BUNDLE_ID"
+        value = var.apple_bundle_id
+      }
+      env {
         name        = "SPENDLENS_EMAIL_CONNECTION"
         secret_name = "email-connection"
       }
