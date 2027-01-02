@@ -62,3 +62,7 @@ derby.log
 
 # Logs
 *.log
+
+# Xcode
+xcuserdata/
+DerivedData/
