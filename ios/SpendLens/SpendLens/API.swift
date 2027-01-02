@@ -49,6 +49,16 @@ final class API {
         return try await send(request)
     }
 
+    /// A call with nothing to read in its answer, like DELETE /receipts/{id}.
+    func perform(_ path: String, method: String) async throws {
+        _ = try await data(for: request(path, method: method))
+    }
+
+    /// The answer as it comes, like the receipts CSV.
+    func download(_ path: String) async throws -> Data {
+        try await data(for: request(path, method: "GET"))
+    }
+
     private func request(_ path: String, method: String) -> URLRequest {
         var request = URLRequest(url: Server.base.appending(path: path))
         request.httpMethod = method
@@ -59,6 +69,10 @@ final class API {
     }
 
     private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        try JSONDecoder().decode(T.self, from: try await data(for: request))
+    }
+
+    private func data(for request: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
@@ -69,6 +83,6 @@ final class API {
             let detail = (try? JSONDecoder().decode(Detail.self, from: data))?.detail
             throw APIError(message: detail ?? "Something went wrong (\(status)).")
         }
-        return try JSONDecoder().decode(T.self, from: data)
+        return data
     }
 }

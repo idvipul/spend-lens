@@ -1,39 +1,26 @@
 import SwiftUI
 
-/// Sign in with a 6-digit code sent to an email on the allow-list, as on the web.
-/// Someone who isn't on the list yet can ask to join, which emails the owner.
+/// Sign in with a 6-digit code sent to an email on the allow-list, or with an access key,
+/// as on the web. Someone who isn't on the list yet can ask to join, which emails the owner.
 struct SignInView: View {
     @Environment(AppModel.self) private var model
     @State private var step = Step.email
     @State private var email = ""
     @State private var code = ""
     @State private var name = ""
+    @State private var key = ""
     @State private var working = false
     @State private var joinSent = false
     @State private var problem: String?
     @FocusState private var focused: Field?
 
-    private enum Step { case email, code, join }
-    private enum Field { case email, code, name }
+    private enum Step { case email, code, join, key }
+    private enum Field { case email, code, name, key }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: 14) {
-                        Image("Logo")
-                            .resizable()
-                            .frame(width: 56, height: 56)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("See where your money goes")
-                                .font(.headline)
-                            Text("Photograph a shop receipt. SpendLens reads it, checks that it adds up, and keeps your spending in one place.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
+                welcome
 
                 switch step {
                 case .email:
@@ -42,6 +29,8 @@ struct SignInView: View {
                     codeStep
                 case .join:
                     joinStep
+                case .key:
+                    keyStep
                 }
 
                 if let problem = problem ?? model.problem {
@@ -52,7 +41,53 @@ struct SignInView: View {
                 }
             }
             .navigationTitle("SpendLens")
+            .toolbar {
+                if step != .email {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            back()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.backward")
+                                Text("Back")
+                            }
+                        }
+                    }
+                }
+            }
             .onAppear { focused = .email }
+        }
+    }
+
+    /// What SpendLens does, in the same words as the web page.
+    private var welcome: some View {
+        Section {
+            HStack(alignment: .top, spacing: 14) {
+                Image("Logo")
+                    .resizable()
+                    .frame(width: 56, height: 56)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("See where your money goes")
+                        .font(.headline)
+                    Text("Take a photo of a shop receipt or upload an order invoice. SpendLens reads it, checks that it adds up, and keeps your spending in one place.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+            point("chart.bar", "Spend by month and by kind:", "shops, bills, food delivery and more.")
+            point("gauge.with.needle", "A monthly budget:", "the bar turns orange as you get close.")
+            point("lock", "Only yours:", "each person sees only their own receipts.")
+        }
+    }
+
+    private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
+        Label {
+            Text("\(Text(title).bold()) \(text)")
+                .font(.subheadline)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(.tint)
         }
     }
 
@@ -64,7 +99,7 @@ struct SignInView: View {
                 .submitLabel(.send)
                 .onSubmit { Task { await sendCode() } }
         } header: {
-            Text("Your email")
+            Text("Sign in with your email")
         } footer: {
             Text("We email you a 6-digit code to sign in. There's no password.")
         }
@@ -80,6 +115,11 @@ struct SignInView: View {
                 problem = nil
                 joinSent = false
                 step = .join
+            }
+            Button("Use an access key instead") {
+                problem = nil
+                step = .key
+                focused = .key
             }
         } header: {
             Text("New to SpendLens?")
@@ -110,7 +150,7 @@ struct SignInView: View {
         } header: {
             Text("Enter the code")
         } footer: {
-            Text("If \(email) is on the list, the code is on its way and works for 10 minutes. It can take a minute, so check spam too.")
+            Text("If \(email) is on the list, the code is on its way and works for 10 minutes. It can take a minute, so check spam too. You can get one code a minute and 5 a day.")
         }
 
         Section {
@@ -124,11 +164,6 @@ struct SignInView: View {
                 Task { await sendCode() }
             }
             .disabled(working)
-            Button("Use another email") {
-                code = ""
-                problem = nil
-                step = .email
-            }
         }
     }
 
@@ -161,11 +196,27 @@ struct SignInView: View {
                 }
             }
         }
+    }
+
+    // An access key from the owner, as on the web.
+    @ViewBuilder
+    private var keyStep: some View {
+        Section {
+            SecureField("Access key", text: $key)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .focused($focused, equals: .key)
+                .onSubmit { Task { await useKey() } }
+        } header: {
+            Text("Use an access key")
+        } footer: {
+            Text("Only if the owner gave you a key. It stays on this iPhone, in its Keychain.")
+        }
 
         Section {
-            Button("Back to sign in") {
-                problem = nil
-                step = .email
+            mainButton(working ? "Signing in..." : "Sign in", enabled: !key.trimmingCharacters(in: .whitespaces).isEmpty) {
+                Task { await useKey() }
             }
         }
     }
@@ -196,6 +247,14 @@ struct SignInView: View {
     private var looksLikeEmail: Bool {
         let trimmed = email.trimmingCharacters(in: .whitespaces)
         return trimmed.contains("@") && trimmed.contains(".")
+    }
+
+    private func back() {
+        problem = nil
+        code = ""
+        key = ""
+        step = .email
+        focused = .email
     }
 
     private func sendCode() async {
@@ -237,6 +296,20 @@ struct SignInView: View {
             email = email.trimmingCharacters(in: .whitespaces).lowercased()
             try await model.askToJoin(email: email, name: name.trimmingCharacters(in: .whitespaces))
             joinSent = true
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func useKey() async {
+        guard !key.trimmingCharacters(in: .whitespaces).isEmpty, !working else { return }
+        working = true
+        problem = nil
+        model.problem = nil
+        defer { working = false }
+        do {
+            try await model.signIn(key: key)
+            key = ""
         } catch {
             problem = error.localizedDescription
         }

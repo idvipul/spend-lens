@@ -10,6 +10,7 @@ final class AppModel {
     var who = ""
     var budget: Budget?
     var months: [Month] = []
+    var kinds: [Kind] = []
     var receipts: [Receipt] = []
     var usage: Usage?
     var busy = false
@@ -45,6 +46,24 @@ final class AppModel {
         await refresh()
     }
 
+    /// An access key from the owner, the same as "Use an access key instead" on the web.
+    func signIn(key: String) async throws {
+        let cleaned = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        api.token = cleaned
+        do {
+            let _: Me = try await api.call("/me")
+        } catch {
+            api.token = nil
+            if let error = error as? APIError, error == .signedOut {
+                throw APIError(message: "That access key didn't work. Check it and try again.")
+            }
+            throw error
+        }
+        Keychain.save(cleaned)
+        signedIn = true
+        await refresh()
+    }
+
     func signOut() {
         Keychain.delete()
         api.token = nil
@@ -52,6 +71,7 @@ final class AppModel {
         who = ""
         budget = nil
         months = []
+        kinds = []
         receipts = []
         usage = nil
         message = nil
@@ -65,11 +85,13 @@ final class AppModel {
             let me: Me = try await api.call("/me")
             let thisMonth: Budget = try await api.call("/budget")
             let byMonth: Months = try await api.call("/spend/monthly")
+            let byKind: Kinds = try await api.call("/spend/by-kind")
             let list: Receipts = try await api.call("/receipts")
             let left: Usage = try await api.call("/usage")
             who = me.email ?? me.user
             budget = thisMonth
             months = byMonth.months
+            kinds = byKind.kinds.filter { $0.month == thisMonth.month }
             receipts = list.receipts
             usage = left
         } catch {
@@ -96,6 +118,31 @@ final class AppModel {
             budget = try await api.call("/budget", method: "DELETE")
         } catch {
             handle(error)
+        }
+    }
+
+    // Deleting a receipt, and the receipts as a CSV file to share.
+
+    func delete(_ receipt: Receipt) async {
+        do {
+            try await api.perform("/receipts/\(receipt.receiptId)", method: "DELETE")
+            problem = nil
+            message = "Deleted \(receipt.merchant), \(Money.text(receipt.total))."
+            await refresh()
+        } catch {
+            handle(error)
+        }
+    }
+
+    func receiptsFile() async -> URL? {
+        do {
+            let data = try await api.download("/receipts.csv")
+            let file = FileManager.default.temporaryDirectory.appending(path: "spendlens-receipts.csv")
+            try data.write(to: file, options: .atomic)
+            return file
+        } catch {
+            handle(error)
+            return nil
         }
     }
 

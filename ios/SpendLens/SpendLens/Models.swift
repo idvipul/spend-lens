@@ -46,6 +46,37 @@ struct Months: Decodable {
     let months: [Month]
 }
 
+
+/// One kind of spend in one month, like "Grocery apps, January 2027".
+struct Kind: Decodable, Identifiable {
+    let month: String
+    let kind: String
+    let orders: Int
+    let total: String
+
+    var id: String { month + kind }
+    var name: String { Kinds.name(of: kind) }
+}
+
+struct Kinds: Decodable {
+    let kinds: [Kind]
+
+    /// The same names as on the web.
+    static func name(of kind: String) -> String {
+        switch kind {
+        case "grocery_app": "Grocery apps"
+        case "food_delivery": "Food delivery"
+        case "online_shopping": "Online shopping"
+        case "store": "Shops"
+        case "bill": "Bills"
+        case "subscription": "Subscriptions"
+        case "restaurant": "Eating out"
+        case "other": "Other"
+        default: kind
+        }
+    }
+}
+
 struct Receipt: Decodable, Identifiable {
     let receiptId: String
     let merchant: String
@@ -54,6 +85,7 @@ struct Receipt: Decodable, Identifiable {
     let total: String
 
     var id: String { receiptId }
+    var kindName: String { Kinds.name(of: channel) }
 
     enum CodingKeys: String, CodingKey {
         case merchant, channel, date, total

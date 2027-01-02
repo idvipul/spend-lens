@@ -2,85 +2,26 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// This month's figures, adding a receipt, spend by month and the receipts.
+/// This month's figures, adding a receipt, spend by kind and by month, the receipts and
+/// the CSV download: the same things as the web page.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var photo: PhotosPickerItem?
     @State private var showCamera = false
     @State private var editingBudget = false
     @State private var budgetText = ""
+    @State private var toDelete: Receipt?
+    @State private var csvFile: URL?
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    figures
-                } footer: {
-                    if !model.who.isEmpty {
-                        Text("Signed in as \(model.who)")
-                    }
-                }
-
-                Section("Add a receipt") {
-                    PhotosPicker(selection: $photo, matching: .images) {
-                        Label("Choose a photo", systemImage: "photo.on.rectangle")
-                    }
-                    .disabled(model.busy)
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button {
-                            showCamera = true
-                        } label: {
-                            Label("Take a photo", systemImage: "camera")
-                        }
-                        .disabled(model.busy)
-                    }
-                    if model.busy {
-                        ProgressView()
-                    }
-                    if let message = model.message {
-                        Text(message)
-                    }
-                    if let problem = model.problem {
-                        Text(problem)
-                            .foregroundStyle(.red)
-                    }
-                    if let usage = model.usage {
-                        Text("\(usage.left) of \(usage.limit) uploads left today")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section("Spend by month") {
-                    ForEach(model.months) { month in
-                        HStack {
-                            Text(Dates.monthName(month.month))
-                            Spacer()
-                            Text(Money.text(month.total))
-                                .monospacedDigit()
-                        }
-                    }
-                }
-
-                Section("Receipts") {
-                    if model.receipts.isEmpty {
-                        Text("No receipts yet. Add your first one with a photo.")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(model.receipts) { receipt in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(receipt.merchant)
-                                    .font(.headline)
-                                Spacer()
-                                Text(Money.text(receipt.total))
-                                    .monospacedDigit()
-                            }
-                            Text(receipt.date)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                figuresSection
+                addSection
+                kindsSection
+                monthsSection
+                receiptsSection
+                downloadSection
             }
             .navigationTitle("SpendLens")
             .toolbar {
@@ -99,11 +40,26 @@ struct HomeView: View {
             .onChange(of: photo) { _, item in
                 Task { await load(item) }
             }
+            .onChange(of: model.receipts.count) { _, _ in
+                csvFile = nil
+            }
             .sheet(isPresented: $showCamera) {
                 CameraView { image in
                     Task { await model.upload(image: image) }
                 }
                 .ignoresSafeArea()
+            }
+            .confirmationDialog(
+                "Delete this receipt?",
+                isPresented: deleting,
+                titleVisibility: .visible,
+                presenting: toDelete
+            ) { receipt in
+                Button("Delete \(receipt.merchant), \(Money.text(receipt.total))", role: .destructive) {
+                    Task { await model.delete(receipt) }
+                }
+            } message: { _ in
+                Text("This removes the receipt and its photo from SpendLens, on the web too.")
             }
             .alert("Monthly budget", isPresented: $editingBudget) {
                 TextField("Rupees, like 5000", text: $budgetText)
@@ -123,7 +79,18 @@ struct HomeView: View {
         }
     }
 
-    /// Spent this month, its receipts, and what the budget leaves.
+    // Spent this month, its receipts, and what the budget leaves.
+
+    private var figuresSection: some View {
+        Section {
+            figures
+        } footer: {
+            if !model.who.isEmpty {
+                Text("Signed in as \(model.who)")
+            }
+        }
+    }
+
     @ViewBuilder
     private var figures: some View {
         if let budget = model.budget {
@@ -154,6 +121,132 @@ struct HomeView: View {
         }
     }
 
+    // Adding a receipt from the photos or, on a real iPhone, the camera.
+
+    private var addSection: some View {
+        Section("Add a receipt") {
+            PhotosPicker(selection: $photo, matching: .images) {
+                Label("Choose a photo", systemImage: "photo.on.rectangle")
+            }
+            .disabled(model.busy)
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button {
+                    showCamera = true
+                } label: {
+                    Label("Take a photo", systemImage: "camera")
+                }
+                .disabled(model.busy)
+            }
+            if model.busy {
+                ProgressView()
+            }
+            if let message = model.message {
+                Text(message)
+            }
+            if let problem = model.problem {
+                Text(problem)
+                    .foregroundStyle(.red)
+            }
+            if let usage = model.usage {
+                Text("\(usage.left) of \(usage.limit) uploads left today")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // This month split by kind, biggest first, as on the web.
+
+    @ViewBuilder
+    private var kindsSection: some View {
+        if !model.kinds.isEmpty {
+            Section("This month by kind") {
+                ForEach(model.kinds) { kind in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(kind.name)
+                            Text(kind.orders == 1 ? "1 receipt" : "\(kind.orders) receipts")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(Money.text(kind.total))
+                            .monospacedDigit()
+                    }
+                }
+            }
+        }
+    }
+
+    private var monthsSection: some View {
+        Section("Spend by month") {
+            ForEach(model.months) { month in
+                HStack {
+                    Text(Dates.monthName(month.month))
+                    Spacer()
+                    Text(Money.text(month.total))
+                        .monospacedDigit()
+                }
+            }
+        }
+    }
+
+    // The receipts, newest first. Swipe one to the left to delete it.
+
+    private var receiptsSection: some View {
+        Section {
+            if model.receipts.isEmpty {
+                Text("No receipts yet. Add your first one with a photo.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(model.receipts) { receipt in
+                ReceiptRow(receipt: receipt)
+                    .swipeActions {
+                        Button("Delete", role: .destructive) {
+                            toDelete = receipt
+                        }
+                    }
+            }
+        } header: {
+            Text("Receipts")
+        } footer: {
+            if !model.receipts.isEmpty {
+                Text("Swipe a receipt to the left to delete it.")
+            }
+        }
+    }
+
+    // The receipts as a CSV file, shown once there is a receipt, as on the web.
+
+    @ViewBuilder
+    private var downloadSection: some View {
+        if !model.receipts.isEmpty {
+            Section {
+                if let csvFile {
+                    ShareLink(item: csvFile) {
+                        Label("Share spendlens-receipts.csv", systemImage: "square.and.arrow.up")
+                    }
+                } else {
+                    Button {
+                        Task { csvFile = await model.receiptsFile() }
+                    } label: {
+                        Label("Get the receipts as a CSV", systemImage: "tablecells")
+                    }
+                }
+            } header: {
+                Text("Download")
+            } footer: {
+                Text("One row per receipt, for Excel or Google Sheets.")
+            }
+        }
+    }
+
+    private var deleting: Binding<Bool> {
+        Binding(
+            get: { toDelete != nil },
+            set: { if !$0 { toDelete = nil } }
+        )
+    }
+
     private var receiptsThisMonth: Int {
         model.months.first { $0.month == model.budget?.month }?.orders ?? 0
     }
@@ -177,5 +270,25 @@ struct HomeView: View {
             return
         }
         await model.upload(image: image)
+    }
+}
+
+/// One receipt: the shop and total, then the date and kind.
+private struct ReceiptRow: View {
+    let receipt: Receipt
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(receipt.merchant)
+                    .font(.headline)
+                Spacer()
+                Text(Money.text(receipt.total))
+                    .monospacedDigit()
+            }
+            Text("\(receipt.date) · \(receipt.kindName)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
