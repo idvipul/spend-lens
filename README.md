@@ -217,6 +217,10 @@ The web app runs on Azure Container Apps in Central India, at https://ca-spendle
 
 SpendLens is open to invited people. Their emails are on an allow-list, and they sign in with Google or with a 6-digit code sent to their email, so there are no passwords to store or leak. A code works once, for 10 minutes, and only a keyed hash of it is kept. A signed-in device keeps a signed session for 30 days, and it stops working as soon as the email leaves the list. Each person sees only their own receipts. Someone not on the list can ask to join from the sign-in page, and the owner gets their request by email.
 
+### The iPhone app
+
+`ios/SpendLens` is a SwiftUI app for iPhone that uses the same server as the web app, so each person sees the same receipts and budget on both. It signs in with the same 6-digit email code or an access key, and keeps the session in the iPhone's Keychain. It shows this month's spend and budget, spend by kind and by month, and the receipts, which can be deleted or shared as a CSV. A receipt can be added from the camera or from Photos, and each photo goes up as a JPEG of at most 2000 pixels. To try it, open `ios/SpendLens/SpendLens.xcodeproj` in Xcode and press Run.
+
 ## Status
 
-Phases 1 and 2 run end to end: synthetic orders and market prices through batch and streaming pipelines on Azure Databricks, data quality checks, and receipts read by AI and checked before they count. Phase 3 has the upload API and the web app, which runs on Azure Container Apps.
+Phases 1 and 2 run end to end: synthetic orders and market prices through batch and streaming pipelines on Azure Databricks, data quality checks, and receipts read by AI and checked before they count. Phase 3 has the upload API, the web app, which runs on Azure Container Apps, and an iPhone app on the same server.
