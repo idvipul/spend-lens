@@ -45,6 +45,24 @@ final class AppModel {
         await refresh()
     }
 
+    /// An access key from the owner, the same as "Use an access key instead" on the web.
+    func signIn(key: String) async throws {
+        let cleaned = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        api.token = cleaned
+        do {
+            let _: Me = try await api.call("/me")
+        } catch {
+            api.token = nil
+            if let error = error as? APIError, error == .signedOut {
+                throw APIError(message: "That access key didn't work. Check it and try again.")
+            }
+            throw error
+        }
+        Keychain.save(cleaned)
+        signedIn = true
+        await refresh()
+    }
+
     func signOut() {
         Keychain.delete()
         api.token = nil
