@@ -3,6 +3,7 @@
   GET  /health          is the API up (no key needed)
   GET  /auth/options    which ways to sign in this server offers (no key needed)
   POST /auth/google     sign in with a Google sign-in credential, get a session token
+  POST /auth/apple      sign in with a Sign in with Apple identity token (the iPhone app)
   POST /auth/email/start   email a 6-digit sign-in code to an allowed address
   POST /auth/email/verify  trade that code for a session token
   POST /auth/join      ask the owner to be added to the list (no key needed)
@@ -40,6 +41,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from spendlens import __version__
+from spendlens.api.apple import PRIVATE_RELAY, verify_apple
 from spendlens.api.auth import (
     EMAIL,
     Codes,
@@ -126,6 +128,10 @@ class GoogleSignIn(BaseModel):
     credential: str
 
 
+class AppleSignIn(BaseModel):
+    identity_token: str = Field(max_length=8192)
+
+
 class EmailStart(BaseModel):
     email: str
 
@@ -146,6 +152,7 @@ def create_app(
     make_client: Callable | None = None,
     read: Callable = read_receipt,
     google: Callable = verify_google,
+    apple: Callable = verify_apple,
     send_email: Callable = send_code_email,
     send_join: Callable = send_join_request,
 ) -> FastAPI:
@@ -208,6 +215,7 @@ def create_app(
         on = settings.sign_in
         return {
             "google_client_id": settings.google_client_id if on else "",
+            "apple": bool(on and settings.apple_bundle_id),
             "email": bool(on and settings.email_connection),
             "join": bool(on and settings.email_connection and settings.access_contact),
         }
@@ -224,6 +232,28 @@ def create_app(
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
                 "this Google account isn't on the list for this SpendLens; ask its owner",
+            )
+        return session_for(email)
+
+    @app.post("/auth/apple")
+    def sign_in_with_apple(body: AppleSignIn) -> dict:
+        needs_sign_in()
+        if not settings.apple_bundle_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Sign in with Apple is not set up here")
+        email = apple(body.identity_token, settings.apple_bundle_id)
+        if email is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Apple couldn't confirm that")
+        if email.endswith(PRIVATE_RELAY):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Apple hid your email, so SpendLens can't find you on the list. Stop using "
+                "Sign in with Apple for SpendLens in your iPhone's Settings (under your name), "
+                "then sign in again and choose Share My Email",
+            )
+        if email not in settings.allowed_emails:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "this Apple ID's email isn't on the list for this SpendLens; ask its owner",
             )
         return session_for(email)
 

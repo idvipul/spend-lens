@@ -57,6 +57,7 @@ def bearer(token):
 def test_the_page_learns_which_ways_to_sign_in(api):
     assert api.get("/auth/options").json() == {
         "google_client_id": "client-123.apps.googleusercontent.com",
+        "apple": False,
         "email": True,
         "join": True,
     }
@@ -156,7 +157,7 @@ def test_without_a_session_secret_there_is_no_sign_in(tmp_path):
     settings = Settings(data_dir=tmp_path, access_keys={VIPUL: "vipul"})
     api = TestClient(create_app(settings, make_client=lambda: object()))
     options = api.get("/auth/options").json()
-    assert options == {"google_client_id": "", "email": False, "join": False}
+    assert options == {"google_client_id": "", "apple": False, "email": False, "join": False}
     assert api.post("/auth/google", json={"credential": "good:me@gmail.com"}).status_code == 404
 
 

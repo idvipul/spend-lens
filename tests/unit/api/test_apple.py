@@ -96,3 +96,69 @@ def test_a_broken_token_or_unreachable_keys_give_none(key, keys):
         raise OSError("no network")
 
     assert verify_apple(token(key), BUNDLE, offline) is None
+
+
+# The /auth/apple route, with a fake check in place of Apple's.
+
+
+def fake_apple(identity_token, bundle_id):
+    """A token "good:<email>" stands for a sign-in Apple confirmed for this bundle ID."""
+    ok = identity_token.startswith("good:") and bundle_id == BUNDLE
+    return identity_token.removeprefix("good:") if ok else None
+
+
+@pytest.fixture
+def api(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from spendlens.api.app import create_app
+    from spendlens.api.settings import Settings
+
+    settings = Settings(
+        data_dir=tmp_path,
+        allowed_emails={"me@gmail.com": "vipul"},
+        session_secret="s" * 32,
+        apple_bundle_id=BUNDLE,
+    )
+    return TestClient(create_app(settings, make_client=lambda: object(), apple=fake_apple))
+
+
+def test_the_app_learns_that_apple_sign_in_is_on(api):
+    assert api.get("/auth/options").json()["apple"] is True
+
+
+def test_apple_sign_in_gives_a_session_for_the_allowed_user(api):
+    answer = api.post("/auth/apple", json={"identity_token": "good:me@gmail.com"})
+    assert answer.status_code == 200
+    assert answer.json()["user"] == "vipul"
+    me = api.get("/me", headers={"Authorization": f"Bearer {answer.json()['token']}"})
+    assert me.json()["user"] == "vipul"
+
+
+def test_a_token_apple_rejects_is_turned_away(api):
+    assert api.post("/auth/apple", json={"identity_token": "forged"}).status_code == 401
+
+
+def test_a_hidden_email_is_told_to_share_it(api):
+    answer = api.post("/auth/apple", json={"identity_token": "good:x1y2@privaterelay.appleid.com"})
+    assert answer.status_code == 403
+    assert "Share My Email" in answer.json()["detail"]
+
+
+def test_an_apple_id_not_on_the_list_is_turned_away(api):
+    answer = api.post("/auth/apple", json={"identity_token": "good:stranger@icloud.com"})
+    assert answer.status_code == 403
+
+
+def test_without_a_bundle_id_apple_sign_in_is_off(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from spendlens.api.app import create_app
+    from spendlens.api.settings import Settings
+
+    settings = Settings(
+        data_dir=tmp_path, allowed_emails={"me@gmail.com": "vipul"}, session_secret="s" * 32
+    )
+    api = TestClient(create_app(settings, make_client=lambda: object(), apple=fake_apple))
+    assert api.get("/auth/options").json()["apple"] is False
+    assert api.post("/auth/apple", json={"identity_token": "good:me@gmail.com"}).status_code == 404
