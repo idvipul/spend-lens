@@ -39,6 +39,12 @@ struct SignInView: View {
                             .foregroundStyle(.red)
                     }
                 }
+
+                if let notice = model.notice {
+                    Section {
+                        Text(notice)
+                    }
+                }
             }
             .navigationTitle("SpendLens")
             .toolbar {
@@ -121,6 +127,7 @@ struct SignInView: View {
                 step = .key
                 focused = .key
             }
+            Link("Privacy policy", destination: Server.base.appending(path: "privacy"))
         } header: {
             Text("New to SpendLens?")
         } footer: {

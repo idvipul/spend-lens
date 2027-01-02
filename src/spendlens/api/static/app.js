@@ -339,6 +339,21 @@ async function upload(file) {
   }
 }
 
+// Deleting the account removes every receipt, photo and the budget, then signs out.
+async function deleteAccount() {
+  const sure = confirm(
+    "Delete your SpendLens account? All your receipts, their photos and your budget are deleted, and this can't be undone.",
+  );
+  if (!sure) return;
+  message("account-error");
+  try {
+    await api("/me", { method: "DELETE" });
+    signOut("Your account and all its receipts were deleted.");
+  } catch (error) {
+    if (error.message !== "signed out") message("account-error", error.message);
+  }
+}
+
 function signOut(reason) {
   localStorage.removeItem(KEY);
   document.body.classList.add("signed-out");
@@ -499,6 +514,7 @@ $("key-form").addEventListener("submit", (event) => {
 });
 $("sign-out").addEventListener("click", () => signOut());
 $("download").addEventListener("click", downloadCsv);
+$("delete-account").addEventListener("click", deleteAccount);
 // The budget form opens from its own link or from Set budget in the figures at the top.
 function openBudgetForm() {
   show("budget-form", true);

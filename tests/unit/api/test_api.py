@@ -387,3 +387,80 @@ def test_a_budget_that_isnt_a_sensible_amount_is_refused(api, monthly):
 def test_each_person_has_their_own_budget(api):
     api.put("/budget", headers=auth(), json={"monthly": "5000"})
     assert api.get("/budget", headers=auth(DEMO)).json()["monthly"] is None
+
+
+class Notices:
+    """Keeps the emails the app would have sent the owner about a deleted account."""
+
+    def __init__(self, fail=False):
+        self.sent, self.fail = [], fail
+
+    def __call__(self, connection, sender, owner, user, email):
+        if self.fail:
+            raise RuntimeError("email is down")
+        self.sent.append((owner, user, email))
+
+
+def test_deleting_an_account_removes_all_its_data(api, reader, settings):
+    reader.answers += [receipt(date="2026-12-05"), receipt(total="999.00")]
+    receipt_id = send(api, content=b"good").json()["receipt"]["receipt_id"]
+    assert send(api, content=b"bad").status_code == 422
+    api.patch(f"/receipts/{receipt_id}", headers=auth(), json={"kind": "bill"})
+    api.put("/budget", headers=auth(), json={"monthly": "5000"})
+
+    response = api.delete("/me", headers=auth())
+
+    assert response.status_code == 200
+    assert response.json() == {"deleted": 1}
+    assert api.get("/receipts", headers=auth()).json() == {"receipts": []}
+    assert api.get("/budget", headers=auth()).json()["monthly"] is None
+    assert not (settings.uploads_dir / "vipul").exists()
+    assert list((settings.quarantine_dir / "receipts").glob("*")) == []
+    assert not (settings.edits_dir / "vipul.json").exists()
+
+
+def test_deleting_an_account_leaves_other_people_alone(api, reader):
+    reader.answers += [receipt(), receipt()]
+    send(api, content=b"mine")
+    send(api, content=b"theirs", key=DEMO)
+
+    api.delete("/me", headers=auth())
+
+    assert len(api.get("/receipts", headers=auth(DEMO)).json()["receipts"]) == 1
+
+
+def test_deleting_an_account_needs_a_key(api):
+    assert api.delete("/me").status_code == 401
+
+
+def test_deleting_an_account_keeps_the_daily_count(api, reader):
+    reader.answers += [receipt(date=f"2026-12-0{day}") for day in (1, 2, 3)]
+    for number in range(3):
+        send(api, content=f"photo-{number}".encode())
+    api.delete("/me", headers=auth())
+    assert send(api, content=b"photo-new").status_code == 429
+
+
+def api_with_owner(tmp_path, notices):
+    settings = Settings(
+        data_dir=tmp_path,
+        access_keys={VIPUL: "vipul"},
+        allowed_emails={"me@gmail.com": "vipul"},
+        session_secret="s" * 40,
+        email_connection="fake",
+        email_sender="DoNotReply@example.azurecomm.net",
+        access_contact="owner@example.com",
+    )
+    return TestClient(create_app(settings, make_client=lambda: object(), send_deleted=notices))
+
+
+def test_the_owner_is_told_to_take_a_deleted_email_off_the_list(tmp_path):
+    notices = Notices()
+    api = api_with_owner(tmp_path, notices)
+    assert api.delete("/me", headers=auth()).status_code == 200
+    assert notices.sent == [("owner@example.com", "vipul", "me@gmail.com")]
+
+
+def test_a_failed_email_does_not_fail_the_delete(tmp_path):
+    api = api_with_owner(tmp_path, Notices(fail=True))
+    assert api.delete("/me", headers=auth()).json() == {"deleted": 0}

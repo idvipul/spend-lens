@@ -74,3 +74,18 @@ def test_the_api_routes_still_come_first(web):
 def test_browsers_check_for_a_new_page_after_an_update(web):
     for path in ("/", "/app.js", "/styles.css"):
         assert web.get(path).headers["cache-control"] == "no-cache"
+
+
+def test_the_privacy_policy_needs_no_key(web):
+    response = web.get("/privacy")
+    assert response.status_code == 200
+    assert "Privacy policy" in response.text
+    assert "the person who invited you" in response.text
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+
+
+def test_the_privacy_policy_names_the_owner_to_write_to(tmp_path):
+    settings = Settings(data_dir=tmp_path, access_contact="owner@example.com")
+    web = TestClient(create_app(settings, make_client=lambda: object()))
+    assert "owner@example.com" in web.get("/privacy").text
+    assert "{{contact}}" not in web.get("/privacy").text

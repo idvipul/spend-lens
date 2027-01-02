@@ -16,6 +16,7 @@ final class AppModel {
     var busy = false
     var message: String?
     var problem: String?
+    var notice: String?
 
     private let api: API
 
@@ -76,6 +77,7 @@ final class AppModel {
         usage = nil
         message = nil
         problem = nil
+        notice = nil
     }
 
     // This month's figures, spend by month and the receipts.
@@ -146,8 +148,18 @@ final class AppModel {
         }
     }
 
-    // Adding a receipt: the photo goes up as a JPEG and comes back read and checked.
+    /// Deletes the account with all its receipts, photos and budget, on the web too.
+    func deleteAccount() async {
+        do {
+            let _: Deleted = try await api.call("/me", method: "DELETE")
+            signOut()
+            notice = "Your account and all its receipts were deleted."
+        } catch {
+            handle(error)
+        }
+    }
 
+    // Adding a receipt: the photo goes up as a JPEG and comes back read and checked.
     func upload(image: UIImage) async {
         guard let jpeg = Photo.jpeg(image) else {
             problem = "That photo couldn't be read."
