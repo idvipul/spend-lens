@@ -30,6 +30,11 @@ final class AppModel {
         let _: Sent = try await api.call("/auth/email/start", method: "POST", json: ["email": email])
     }
 
+    /// Someone not on the list asks to join: the owner gets an email, as on the web.
+    func askToJoin(email: String, name: String) async throws {
+        let _: Sent = try await api.call("/auth/join", method: "POST", json: ["email": email, "name": name])
+    }
+
     func verify(email: String, code: String) async throws {
         let session: Session = try await api.call(
             "/auth/email/verify", method: "POST", json: ["email": email, "code": code]
