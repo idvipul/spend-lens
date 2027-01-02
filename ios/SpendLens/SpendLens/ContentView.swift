@@ -1,17 +1,20 @@
 import SwiftUI
 
+/// The sign-in screen until someone signs in on this iPhone. The home screen comes next.
 struct ContentView: View {
-    var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
-    }
-}
+    @Environment(AppModel.self) private var model
 
-#Preview {
-    ContentView()
+    var body: some View {
+        if model.signedIn {
+            VStack(spacing: 12) {
+                Text("Signed in")
+                    .font(.title2.bold())
+                Button("Sign out") {
+                    model.signOut()
+                }
+            }
+        } else {
+            SignInView()
+        }
+    }
 }
