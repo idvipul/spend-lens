@@ -8,6 +8,10 @@ struct Detail: Decodable {
 
 struct Sent: Decodable {}
 
+struct Deleted: Decodable {
+    let deleted: Int
+}
+
 struct Session: Decodable {
     let token: String
     let user: String

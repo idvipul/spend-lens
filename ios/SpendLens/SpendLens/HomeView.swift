@@ -12,6 +12,7 @@ struct HomeView: View {
     @State private var budgetText = ""
     @State private var toDelete: Receipt?
     @State private var csvFile: URL?
+    @State private var confirmingDeleteAccount = false
 
     var body: some View {
         NavigationStack {
@@ -22,6 +23,7 @@ struct HomeView: View {
                 monthsSection
                 receiptsSection
                 downloadSection
+                accountSection
             }
             .navigationTitle("SpendLens")
             .toolbar {
@@ -60,6 +62,14 @@ struct HomeView: View {
                 }
             } message: { _ in
                 Text("This removes the receipt and its photo from SpendLens, on the web too.")
+            }
+            .alert("Delete your account?", isPresented: $confirmingDeleteAccount) {
+                Button("Delete my account", role: .destructive) {
+                    Task { await model.deleteAccount() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("All your receipts, their photos and your budget are deleted, on the web too. This can't be undone.")
             }
             .alert("Monthly budget", isPresented: $editingBudget) {
                 TextField("Rupees, like 5000", text: $budgetText)
@@ -237,6 +247,24 @@ struct HomeView: View {
             } footer: {
                 Text("One row per receipt, for Excel or Google Sheets.")
             }
+        }
+    }
+
+    // The privacy policy, and deleting the account with everything in it.
+    private var accountSection: some View {
+        Section {
+            Link(destination: Server.base.appending(path: "privacy")) {
+                Label("Privacy policy", systemImage: "hand.raised")
+            }
+            Button(role: .destructive) {
+                confirmingDeleteAccount = true
+            } label: {
+                Label("Delete my account", systemImage: "trash")
+            }
+        } header: {
+            Text("Your account")
+        } footer: {
+            Text("Deleting your account deletes all your receipts, their photos and your budget, on the web too.")
         }
     }
 
